@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const vm = require("node:vm");
 const scoring = require("../js/scoring.js");
+const workflow = require("../js/workflow.js");
 
 const source = readFileSync("js/live.js", "utf8");
 const html = readFileSync("verwaltung.html", "utf8");
@@ -27,6 +28,7 @@ function livePage(state) {
         }
         appendChild(child) { this.children.push(child); return child; }
         append(...children) { this.children.push(...children); }
+        setAttribute(name, value) { this[name] = value; }
         replaceChildren(...children) { this.children = children; }
         reset() {}
         scrollIntoView() {}
@@ -38,13 +40,22 @@ function livePage(state) {
         state: () => state,
         request: async (method, payload) => {
             calls.push({ method, payload });
+            if (method === "msc_manage_jump") {
+                if (!payload.p_id && !payload.p_delete) state.liveJumps.push({
+                    id: `jump-${state.liveJumps.length}`, revision: 1, event_id: payload.p_event,
+                    athlete_id: payload.p_athlete, team_id: payload.p_team,
+                    round_number: payload.p_round, data: payload.p_data
+                });
+                return;
+            }
+            if (method === "msc_finalize_event") return;
             const existing = state.scoringRules.find((rule) => rule.scope === payload.p_scope && rule.target_id === payload.p_target);
             if (existing) { existing.data = payload.p_data; existing.revision++; }
             else state.scoringRules.push({ id: "created", revision: 1, scope: payload.p_scope,
                 target_id: payload.p_target, data: payload.p_data });
         }
     };
-    const window = { MSCScoring: scoring, MSCAdmin: admin };
+    const window = { MSCScoring: scoring, MSCWorkflow: workflow, MSCAdmin: admin };
     const document = {
         getElementById: (id) => {
             if (!elements.has(id)) throw new Error(`Missing HTML element ${id}`);
@@ -53,7 +64,7 @@ function livePage(state) {
         createElement: (tag) => new Element(tag),
         addEventListener: (type, handler) => { handlers[type] = handler; }
     };
-    vm.runInNewContext(source, { window, document, confirm: () => true });
+    vm.runInNewContext(source, { window, document, confirm: () => true, prompt: () => "Juryentscheidung" });
     handlers.DOMContentLoaded();
     return { window, elements, calls };
 }
@@ -88,6 +99,115 @@ test("saving a jump keeps the input mode and round for the next athlete", async 
     assert.equal(get("jump-round").value, "2");
     assert.equal(get("jump-mode").value, "manual");
     assert.match(get("live-message").textContent, /Sprung gespeichert/);
+});
+
+test("guided entry advances to the next nominated athlete after saving", async () => {
+    const state = {
+        current: "live", selectedSeason: "s", online: true, session: {},
+        records: [
+            { id: "e", revision: 1, kind: "events", data: { name: "Einzel", format: "Einzel" } },
+            ...["a", "b"].flatMap((id) => [
+                { id, revision: 1, kind: "athletes", data: { name: id.toUpperCase() } },
+                { id: `n${id}`, revision: 1, kind: "nominations", data: { target: "event", event: "e", athlete: id, team: "" } }
+            ])
+        ],
+        scoringRules: [
+            { id: "s", revision: 1, scope: "season", target_id: null, data: { worldCup: [100], team: [400], superTeam: [200] } },
+            { id: "r", revision: 1, scope: "event", target_id: "e", data: { workflow: { qualification: false, rounds: 1 } } }
+        ],
+        liveJumps: []
+    };
+    const page = livePage(state), get = (id) => page.elements.get(id);
+    get("jump-form").reset = () => {
+        get("jump-round").value = "1"; get("jump-mode").value = "manual"; get("jump-points").value = "";
+    };
+    get("jump-mode").value = "manual";
+    get("live-event").value = "e"; await get("live-event").fire("change");
+    assert.equal(get("jump-athlete").value, "a");
+    get("jump-points").value = "120";
+    await get("jump-form").fire("submit", { submitter: { disabled: false } });
+    assert.equal(page.calls[0].payload.p_athlete, "a");
+    assert.equal(get("jump-athlete").value, "b");
+    assert.match(get("workflow-next").textContent, /B/);
+});
+
+test("finalization checks the event and submits season revisions atomically", async () => {
+    const state = {
+        current: "live", selectedSeason: "s", online: true, session: {},
+        records: [
+            { id: "e", revision: 1, kind: "events", data: { name: "Einzel", format: "Einzel" } },
+            { id: "a", revision: 1, kind: "athletes", data: { name: "Anna" } },
+            { id: "n", revision: 1, kind: "nominations", data: { target: "event", event: "e", athlete: "a", team: "" } }
+        ],
+        scoringRules: [
+            { id: "s", revision: 1, scope: "season", target_id: null, data: { worldCup: [100], team: [400], superTeam: [200] } },
+            { id: "r", revision: 2, scope: "event", target_id: "e", data: { workflow: { qualification: false, rounds: 1 } } }
+        ],
+        liveJumps: [{ id: "j", revision: 3, event_id: "e", athlete_id: "a", team_id: null,
+            round_number: 1, data: { mode: "manual", points: 120 } }]
+    };
+    const page = livePage(state), get = (id) => page.elements.get(id);
+    get("live-event").value = "e"; await get("live-event").fire("change");
+    await get("workflow-finish").fire("click");
+    assert.equal(page.calls[0].method, "msc_finalize_event");
+    assert.equal(page.calls[0].payload.p_revision, 2);
+    assert.deepEqual(Array.from(page.calls[0].payload.p_expected.jumps, (entry) => Array.from(entry)), [["j", 3]]);
+    assert.equal(page.calls[0].payload.p_data.final, true);
+});
+
+test("manual start order requires and records a reason", async () => {
+    const state = {
+        current: "live", selectedSeason: "s", online: true, session: {},
+        records: [
+            { id: "e", revision: 1, kind: "events", data: { name: "Einzel", format: "Einzel" } },
+            ...["a", "b"].flatMap((id) => [
+                { id, revision: 1, kind: "athletes", data: { name: id.toUpperCase() } },
+                { id: `n${id}`, revision: 1, kind: "nominations", data: { target: "event", event: "e", athlete: id, team: "" } }
+            ])
+        ],
+        scoringRules: [
+            { id: "s", revision: 1, scope: "season", target_id: null, data: { worldCup: [100], team: [400], superTeam: [200] } },
+            { id: "r", revision: 1, scope: "event", target_id: "e", data: { workflow: { qualification: false, rounds: 1 } } }
+        ],
+        liveJumps: []
+    };
+    const page = livePage(state), get = (id) => page.elements.get(id);
+    get("live-event").value = "e"; await get("live-event").fire("change");
+    await get("workflow-order-list").children[0].children[2].fire("click");
+    await get("workflow-order-save").fire("click");
+    assert.equal(page.calls.length, 0);
+    assert.match(get("live-message").textContent, /begründen/);
+    get("workflow-reason").value = "Juryentscheidung";
+    await get("workflow-reason").fire("input");
+    await get("workflow-order-save").fire("click");
+    const order = page.calls[0].payload.p_data.workflow.orders["1"];
+    assert.deepEqual(Array.from(order.order), ["b", "a"]);
+    assert.equal(order.reason, "Juryentscheidung");
+});
+
+test("eligibility confirmation expires when the nomination list changes", async () => {
+    const state = {
+        current: "live", selectedSeason: "s", online: true, session: {},
+        records: [
+            { id: "e", revision: 1, kind: "events", data: { name: "Einzel", format: "Einzel" } },
+            { id: "a", revision: 1, kind: "athletes", data: { name: "Anna" } },
+            { id: "n", revision: 1, kind: "nominations", data: { target: "event", event: "e", athlete: "a", team: "" } }
+        ],
+        scoringRules: [
+            { id: "s", revision: 1, scope: "season", target_id: null, data: { worldCup: [100], team: [400], superTeam: [200] } },
+            { id: "r", revision: 1, scope: "event", target_id: "e", data: {} }
+        ], liveJumps: []
+    };
+    const page = livePage(state), get = (id) => page.elements.get(id);
+    get("live-event").value = "e"; await get("live-event").fire("change");
+    get("workflow-eligibility").checked = true;
+    await get("workflow-eligibility").fire("change");
+    await get("workflow-form").fire("submit", { submitter: { disabled: false } });
+    assert.equal(get("workflow-eligibility").checked, true);
+    state.records.push({ id: "b", revision: 1, kind: "athletes", data: { name: "Bea" } },
+        { id: "n2", revision: 1, kind: "nominations", data: { target: "event", event: "e", athlete: "b", team: "" } });
+    page.window.MSCLive.render();
+    assert.equal(get("workflow-eligibility").checked, false);
 });
 
 test("a knockout duel decision survives refresh and uses the 30-athlete qualification seeding", async () => {

@@ -51,4 +51,12 @@ test("bulk nominations submit the selected athletes together and report existing
     assert.equal(calls[0].payload.p_target, "e");
     assert.match(elements.get("bulk-message").textContent, /1 neu gemeldet; 1 bereits vorhanden/);
     assert.equal(window.MSCNominations.dirty(), false);
+    state.records[0].data.format = "Super-Team";
+    state.records.push({ id: "c", kind: "athletes", data: { name: "Chris", team: "t" } });
+    window.MSCNominations.render();
+    const superTeamChecks = elements.get("bulk-athletes").children.map((label) => label.children[0]);
+    superTeamChecks.forEach((checkbox) => { checkbox.checked = true; checkbox.handlers.change(); });
+    await elements.get("bulk-form").fire("submit", { submitter: { disabled: false } });
+    assert.equal(calls.length, 1);
+    assert.match(elements.get("bulk-message").textContent, /höchstens 2 Athleten/);
 });

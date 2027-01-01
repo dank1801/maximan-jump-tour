@@ -63,6 +63,28 @@ window.MSCNominations = (() => {
         $("bulk-count").textContent = "0 Athleten ausgewählt";
         message("");
     }
+    function checkTeamSelection(data, eventId) {
+        const event = data.records.find((record) => record.kind === "events" && record.id === eventId);
+        const rule = (data.scoringRules || []).find((item) => item.scope === "event" && item.target_id === eventId);
+        const type = event?.data.format === "Sonstiges" ? rule?.data.resultType || "Einzel" : event?.data.format;
+        const limit = type === "Team" ? 4 : type === "Super-Team" ? 2 : 0;
+        if (!limit) return;
+        const counts = new Map(), existing = new Set();
+        for (const record of data.records.filter((item) => item.kind === "nominations" &&
+            item.data.target === "event" && item.data.event === eventId)) {
+            existing.add(record.data.athlete);
+            if (record.data.team) counts.set(record.data.team, (counts.get(record.data.team) || 0) + 1);
+        }
+        for (const id of selected) {
+            if (existing.has(id)) continue;
+            const athlete = data.records.find((record) => record.kind === "athletes" && record.id === id);
+            if (!athlete?.data.team) throw new Error("Bei Mannschaftswettbewerben benötigt jeder Athlet ein Team.");
+            counts.set(athlete.data.team, (counts.get(athlete.data.team) || 0) + 1);
+        }
+        if ([...counts.values()].some((count) => count > limit)) {
+            throw new Error(`Ein Team darf höchstens ${limit} Athleten für diesen Wettbewerb nominieren.`);
+        }
+    }
     document.addEventListener("DOMContentLoaded", () => {
         initialized = true;
         $("bulk-kind").addEventListener("change", render);
@@ -74,6 +96,7 @@ window.MSCNominations = (() => {
             try {
                 if (!selected.size) throw new Error("Bitte mindestens einen Athleten auswählen.");
                 if (!$("bulk-target").value) throw new Error("Bitte einen Wettbewerb oder eine Tour auswählen.");
+                if ($("bulk-kind").value === "event") checkTeamSelection(state(), $("bulk-target").value);
                 const result = await window.MSCAdmin.request("msc_bulk_nominate", {
                     p_season: state().selectedSeason, p_kind: $("bulk-kind").value,
                     p_target: $("bulk-target").value, p_athletes: [...selected]

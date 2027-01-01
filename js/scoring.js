@@ -4,6 +4,7 @@
     if (typeof module !== "undefined" && module.exports) module.exports = factory();
     else root.MSCScoring = factory();
 })(typeof window !== "undefined" ? window : globalThis, function () {
+    const TEAM_INDIVIDUAL_POINTS = Object.freeze([100, 70, 50, 40, 30, 25, 20]);
     function number(value, label) {
         if (value === null || value === undefined || (typeof value === "string" && !value.trim()) || !Number.isFinite(Number(value))) {
             throw new Error(`${label} fehlt oder ist keine gültige Zahl.`);
@@ -107,7 +108,7 @@
         const tour = event.data.tour;
         const tourRule = rules.find((item) => item.scope === "tour" && item.target_id === tour);
         const eventRule = rules.find((item) => item.scope === "event" && item.target_id === eventId);
-        const resultType = eventRule?.data.resultType || event.data.format;
+        const resultType = event.data.format === "Sonstiges" ? eventRule?.data.resultType || "Einzel" : event.data.format;
         const automatic = !["Team", "Super-Team"].includes(resultType) && tour &&
             tourRule?.data.nominationMode === "automatic";
         const selected = new Map();
@@ -237,6 +238,25 @@
             mandatory, eligible, qualificationBasis };
     }
 
+    function projectedKnockout(result) {
+        if (result.complete || result.duels.length !== 10 || result.errors.length) return result;
+        const finalists = new Set(), eliminated = new Set();
+        for (const duel of result.duels) {
+            const jumped = duel.athletes.filter((id) =>
+                result.participants.get(id)?.jumps.some((jump) => Number(jump.round) === 1));
+            if (duel.winner) {
+                finalists.add(duel.winner);
+                eliminated.add(duel.athletes.find((id) => id !== duel.winner));
+            } else if (jumped.length === 1) {
+                finalists.add(jumped[0]);
+            }
+        }
+        const leaders = rank(result.entries.filter((entry) => finalists.has(entry.id)));
+        const others = rank(result.entries.filter((entry) => eliminated.has(entry.id)))
+            .map((entry) => ({ ...entry, rank: entry.rank + leaders.length }));
+        return { ...result, entries: [...leaders, ...others], complete: true, projected: true };
+    }
+
     function rankSeason(entries, events, results, warnings, label, decisions = [], pendingTies = [], canResolve = false) {
         const eventResultsFor = events.filter((event) => !isTeamEvent(event) &&
             results.get(event.id)?.complete !== false && results.get(event.id)?.entries.length);
@@ -313,7 +333,8 @@
         return ranked;
     }
 
-    function calculateStandings({ events, tours, jumps, nominations = [], season = {} }) {
+    function calculateStandings({ events, tours, jumps, nominations = [], season = {},
+        projectedTourBonuses = false, provisionalEventId = null }) {
         const individual = new Map();
         const team = new Map();
         const series = new Map(tours.map((tour) => [tour.id, new Map()]));
@@ -326,9 +347,15 @@
             map.set(id, round((map.get(id) || 0) + amount));
         }
         for (const event of events) {
-            const result = event.rankingMode === "knockout"
+            let result = event.rankingMode === "knockout"
                 ? knockoutResults(event, jumps, nominations.filter((entry) => entry.event === event.id))
-                : eventResults(event, jumps);
+                : eventResults(event, jumps.filter((jump) => Number(jump.round) !== 0));
+            if (projectedTourBonuses && event.id === provisionalEventId && event.rankingMode === "knockout") {
+                result = projectedKnockout(result);
+                if (result.projected && result.entries.length) {
+                    warnings.push(`${event.id}: K.-o.-Hochrechnung: Bei noch nicht vollständigen Duellen gilt der bisher gesprungene Athlet vorläufig als Sieger.`);
+                }
+            }
             results.set(event.id, result);
             const isTeam = isTeamEvent(event);
             const tour = tours.find((item) => item.id === event.tour);
@@ -352,9 +379,12 @@
                 if (isTeam) {
                     if (worldCupEvent && event.countTeam) add(team, entry.id, award);
                     if (tour?.teamSeries) add(seriesTeams.get(tour.id), entry.id, award);
-                    if (tour?.teamMode === "split") {
-                        if (!entry.members.length) throw new Error("Teilnehmende Athleten für die Punkteverteilung fehlen.");
-                        for (const athlete of entry.members) add(series.get(tour.id), athlete, award / entry.members.length);
+                    if (!entry.members.length) throw new Error("Teilnehmende Athleten für die Punkteverteilung fehlen.");
+                    const individualAward = pointsForRank(event.teamIndividualTable || season.teamIndividual || TEAM_INDIVIDUAL_POINTS, entry.rank);
+                    for (const athlete of entry.members) {
+                        if (event.block) add(blocks.get(event.block).individual, athlete, individualAward);
+                        if (worldCupEvent) add(individual, athlete, individualAward);
+                        if (tour) add(series.get(tour.id), athlete, individualAward);
                     }
                 } else {
                     if (worldCupEvent && event.countWorldCup) add(individual, entry.id, award);
@@ -364,7 +394,7 @@
         }
         const tourStandings = new Map();
         for (const tour of tours) {
-            if (!["jump", "rank"].includes(tour.individualMode) || !["none", "split"].includes(tour.teamMode)) {
+            if (!["jump", "rank"].includes(tour.individualMode)) {
                 throw new Error("Ungültige Serienregel.");
             }
             const tourEvents = events.filter((event) => event.tour === tour.id);
@@ -373,25 +403,36 @@
                 warnings.push(`${tour.id}: Weltcup-Serienboni werden nicht vergeben, solange die Tour unabhängige Wettbewerbe enthält.`);
             }
             const complete = tourEvents.length > 0 && tourEvents.every((event) =>
-                event.final && results.get(event.id).complete !== false && results.get(event.id).entries.length > 0);
+                event.final && event.id !== provisionalEventId &&
+                results.get(event.id).complete !== false && results.get(event.id).entries.length > 0);
+            const completedSoFar = tourEvents.filter((event) =>
+                results.get(event.id).complete !== false && results.get(event.id).entries.length > 0);
+            const projectable = projectedTourBonuses && completedSoFar.length > 0;
+            const bonusEvents = complete ? tourEvents : completedSoFar;
+            if (projectable && !complete && (tour.momentum || tour.mastery || tour.power || tour.bonusTable.length)) {
+                warnings.push(`${tour.id}: Serienboni sind eine Hochrechnung anhand der bisherigen Ergebnisse; ausstehende Wettbewerbe und Sprünge können sie verändern.`);
+            }
             if (tourEvents.some((event) => event.final && !results.get(event.id).entries.length)) {
                 warnings.push(`${tour.id}: Ein als endgültig markierter Wettbewerb enthält keine Sprünge; Serienboni bleiben offen.`);
             }
             const points = series.get(tour.id);
-            if (complete && tour.momentum) {
+            if (tour.individualMode === "jump" && tourEvents.some((event) => isTeamEvent(event) && results.get(event.id).entries.length)) {
+                warnings.push(`${tour.id}: Einzel-Sprungpunkte und Team-Platzierungspunkte werden gemeinsam in der Serien-Einzelwertung geführt.`);
+            }
+            if ((complete || projectable) && tour.momentum) {
                 const final = results.get(tour.momentum.event);
                 if (!final || !tourEvents.some((event) => event.id === tour.momentum.event)) throw new Error("Das Serienfinale fehlt.");
-                const winners = final.entries.filter((entry) => entry.rank === 1);
+                const winners = final.complete === false ? [] : final.entries.filter((entry) => entry.rank === 1);
                 if (winners.length === 1) {
                     const bonus = number(tour.momentum.points, "Finalbonus");
                     add(points, winners[0].id, bonus);
                     if (worldCupTour) add(individual, winners[0].id, bonus);
                 } else if (winners.length > 1) warnings.push(`${tour.id}: Finalbonus bei Gleichstand offen.`);
             }
-            if (complete && tour.mastery) {
+            if ((complete || projectable) && tour.mastery) {
                 const threshold = number(tour.mastery.rank, "Mastery-Grenze");
-                const eligible = new Set(results.get(tourEvents[0].id).participants.keys());
-                for (const event of tourEvents) {
+                const eligible = new Set(results.get(bonusEvents[0].id).participants.keys());
+                for (const event of bonusEvents) {
                     const result = results.get(event.id);
                     for (const athlete of eligible) {
                         const participant = result.participants.get(athlete);
@@ -405,10 +446,10 @@
                     if (worldCupTour) add(individual, athlete, bonus);
                 }
             }
-            if (complete && tour.power) {
-                const eligible = new Set(results.get(tourEvents[0].id).participants.keys());
+            if ((complete || projectable) && tour.power) {
+                const eligible = new Set(results.get(bonusEvents[0].id).participants.keys());
                 const candidates = [];
-                for (const event of tourEvents) {
+                for (const event of bonusEvents) {
                     for (const athlete of eligible) {
                         if (!results.get(event.id).participants.has(athlete)) eligible.delete(athlete);
                     }
@@ -420,7 +461,7 @@
                     let distanceCount = 0;
                     let missingDistance = false;
                     let placements = 0;
-                    for (const event of tourEvents) {
+                    for (const event of bonusEvents) {
                         const result = results.get(event.id);
                         const participant = result.participants.get(athlete);
                         total += participant.points;
@@ -437,7 +478,7 @@
                     }
                     candidates.push({ id: athlete, average: round(total / jumpCount),
                         distance: missingDistance || !distanceCount ? null : round(distance / distanceCount),
-                        placement: round(placements / tourEvents.length) });
+                        placement: round(placements / bonusEvents.length) });
                 }
                 candidates.sort((a, b) => b.average - a.average);
                 let winners = candidates.filter((candidate) => candidate.average === candidates[0]?.average);
@@ -463,7 +504,7 @@
                     if (decision && sameData(decision.basis, basis) &&
                         members.includes(decision.winner)) {
                         winners = winners.filter((winner) => winner.id === decision.winner);
-                    } else {
+                    } else if (complete) {
                         pendingTies.push({ type: "power", label: tour.id, members, basis });
                     }
                 }
@@ -476,7 +517,7 @@
             const ranked = rankSeason([...points].map(([id, value]) => ({ id, points: value })),
                 tourEvents, results, warnings, tour.id, tour.tieDecisions || [], pendingTies, complete);
             tourStandings.set(tour.id, ranked);
-            if (complete && worldCupTour) {
+            if ((complete || projectable) && worldCupTour) {
                 for (const entry of ranked) {
                     if (ranked.filter((other) => other.rank === entry.rank).length > 1) {
                         warnings.push(`${tour.id}: Serienbonus für einen ungeklärten Gleichstand bleibt offen.`);
@@ -507,5 +548,5 @@
         };
     }
 
-    return { jumpPoints, rank, eventResults, knockoutResults, pointsForRank, nominationsForEvent, calculateStandings };
+    return { TEAM_INDIVIDUAL_POINTS, jumpPoints, rank, eventResults, knockoutResults, pointsForRank, nominationsForEvent, calculateStandings };
 });

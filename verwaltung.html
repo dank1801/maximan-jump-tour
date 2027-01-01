@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Wettkampfverwaltung – Maximan Jump Tour</title>
     <link rel="stylesheet" href="msc/portal.css">
-    <link rel="stylesheet" href="css/verwaltung.css?v=5">
+    <link rel="stylesheet" href="css/verwaltung.css?v=6">
 </head>
 <body>
     <div class="portal-shell">
@@ -76,6 +76,7 @@
                                 <div class="field"><label for="bulk-target">Wettbewerb oder Tour</label><select id="bulk-target" required></select></div>
                             </div>
                             <fieldset><legend>Athleten auswählen</legend><div id="bulk-athletes" class="nomination-grid"></div></fieldset>
+                            <p>Pro Team sind im Teamwettbewerb höchstens vier, im Super-Team höchstens zwei Athleten erlaubt.</p>
                             <p id="bulk-count" aria-live="polite">0 Athleten ausgewählt</p>
                             <div class="form-actions"><button class="btn" type="submit">Ausgewählte Athleten melden</button><button class="btn-secondary" type="button" id="bulk-clear">Auswahl aufheben</button></div>
                         </form>
@@ -99,15 +100,42 @@
                     <div id="live-message" role="status" class="notice hidden"></div>
                     <div id="live-content" hidden>
                     <p id="live-login-hint" class="start-guide">Zum Erfassen von Sprüngen oben über „MSC-Anmeldung“ anmelden. Die Ranglisten sind öffentlich sichtbar.</p>
+                    <section class="live-card">
+                        <h3>2. Wettkampf vorbereiten</h3>
+                        <p id="workflow-status" role="status"></p>
+                        <div class="field workflow-stage-select"><label id="jump-round-label" for="jump-round">Durchgang</label><select id="jump-round" form="jump-form" required></select></div>
+                        <details id="workflow-setup"><summary>Ablauf und Qualifikation einstellen</summary>
+                            <p>Voreinstellungen sind Vorschläge. Gespeicherte Einstellungen gelten für diesen Wettbewerb und alle Geräte.</p>
+                            <form id="workflow-form">
+                                <div class="form-grid">
+                                    <div class="field checkbox-field"><input id="workflow-qualification" type="checkbox"><label for="workflow-qualification">Qualifikation durchführen</label></div>
+                                    <div class="field"><label for="workflow-rounds">Wettkampfdurchgänge</label><input id="workflow-rounds" type="number" min="1" max="20" required></div>
+                                    <div class="field"><label for="workflow-seeded">Direkt gesetzte Springer</label><input id="workflow-seeded" type="number" min="0" max="200" required></div>
+                                    <div class="field"><label for="workflow-qualifiers">Plätze aus der Qualifikation</label><input id="workflow-qualifiers" type="number" min="1" max="200" required></div>
+                                    <div class="field"><label for="workflow-qualification-max">Startplätze in der Qualifikation (0 = unbegrenzt)</label><input id="workflow-qualification-max" type="number" min="0" max="200" required></div>
+                                    <div class="field"><label id="workflow-finalists-label" for="workflow-finalists">Plätze ab dem 2. Durchgang (0 = alle)</label><input id="workflow-finalists" type="number" min="0" max="200" required></div>
+                                    <div class="field checkbox-field"><input id="workflow-eligibility" type="checkbox"><label for="workflow-eligibility">Startberechtigungen und ggf. Flugfreigaben der aktuellen Meldungen selbst geprüft</label></div>
+                                </div>
+                                <button class="btn-small" type="submit">Ablauf speichern</button>
+                            </form>
+                        </details>
+                        <details id="workflow-order"><summary>Startliste ansehen und ändern</summary>
+                            <p id="workflow-order-note"></p>
+                            <div id="workflow-order-list"></div>
+                            <div class="field" id="workflow-reason-field"><label for="workflow-reason">Begründung der manuellen Änderung</label><input id="workflow-reason" maxlength="500" placeholder="z. B. Juryentscheidung oder Ausfall"></div>
+                            <div class="form-actions"><button type="button" class="btn-small" id="workflow-order-save">Startliste speichern</button>
+                                <button type="button" class="btn-small" id="workflow-order-reset">Automatischen Vorschlag verwenden</button></div>
+                        </details>
+                        <button type="button" class="btn" id="workflow-finish">Abschluss prüfen und Ergebnis freigeben</button>
+                    </section>
                     <div class="live-stage">
                     <div id="live-entry" class="editor" hidden>
-                        <h3>2. Sprung erfassen</h3>
-                        <p>Wähle den Athleten und trage die Sprungpunkte ein. Optional kannst du auch die Weite festhalten.</p>
+                        <h3>3. Sprung erfassen</h3>
+                        <p id="workflow-next" role="status"></p>
                         <form id="jump-form">
                             <div class="form-grid">
                                 <div class="field"><label for="jump-athlete">Athlet</label><select id="jump-athlete" required></select></div>
                                 <div class="field" id="jump-team-field"><label for="jump-team">Team</label><select id="jump-team"></select></div>
-                                <div class="field"><label id="jump-round-label" for="jump-round">Durchgang</label><input id="jump-round" type="number" min="1" max="20" value="1" required></div>
                                 <div class="field"><label for="jump-mode">Eingabe</label><select id="jump-mode"><option value="manual">Fertige Sprungpunkte</option><option value="components">Weite, Haltung und Kompensation</option></select></div>
                                 <div class="field" id="jump-points-field"><label for="jump-points">Sprungpunkte</label><input id="jump-points" type="number" step="any"></div>
                                 <div class="field"><label for="jump-distance">Weite in Metern</label><input id="jump-distance" type="number" min="0" max="1000" step="any"></div>
@@ -147,6 +175,7 @@
                                 <div class="field"><label for="rules-worldcup">Weltcup nach Rang</label><input id="rules-worldcup" placeholder="100; 80; 60"></div>
                                 <div class="field"><label for="rules-team">Team nach Rang</label><input id="rules-team" placeholder="400; 350; 300"></div>
                                 <div class="field"><label for="rules-super">Super-Team nach Rang</label><input id="rules-super" placeholder="200; 160; 120"></div>
+                                <div class="field"><label for="rules-team-individual">Einzelpunkte je Team- / Super-Team-Mitglied nach Teamrang</label><input id="rules-team-individual" placeholder="100; 70; 50; 40; 30; 25; 20"></div>
                             </div><button class="btn" type="submit">Punktetabellen speichern</button>
                         </form>
                         </details>
@@ -162,11 +191,12 @@
                                 <div class="field"><label for="rules-finalissimo">Teil des Finalissimo?</label><select id="rules-finalissimo"><option value="">Noch nicht festgelegt</option><option value="yes">Ja</option><option value="no">Nein</option></select></div>
                                 <div class="field"><label for="rules-hill-type">Schanzentyp für Gleichstände</label><select id="rules-hill-type"><option value="">Noch nicht festgelegt</option><option value="normal">Normalschanze</option><option value="large">Großschanze</option><option value="flying">Flugschanze</option></select></div>
                                 <div class="field"><label for="rules-table">Eigene Punktetabelle (optional)</label><input id="rules-table" placeholder="Leer = Saisontabelle"></div>
+                                <div class="field"><label for="rules-team-individual-table">Eigene Einzelpunkte bei Teamformaten (optional)</label><input id="rules-team-individual-table" placeholder="Leer = Saisontabelle"></div>
                                 <div class="field"><label for="rules-k">K-Punkt in Metern</label><input id="rules-k" type="number" min="1" step="any"></div>
                                 <div class="field"><label for="rules-base">Punkte am K-Punkt</label><input id="rules-base" type="number" step="any"></div>
                                 <div class="field"><label for="rules-meter">Punkte pro Meter</label><input id="rules-meter" type="number" min="0.001" step="any"></div>
                                 <div class="field"><label><input id="rules-final" type="checkbox"> Ergebnis endgültig</label></div>
-                                <div class="field"><label><input id="rules-worldcup-count" type="checkbox"> Für Weltcup-Einzelwertung zählen</label></div>
+                                <div class="field" id="rules-worldcup-count-field"><label><input id="rules-worldcup-count" type="checkbox"> Für Weltcup-Einzelwertung zählen</label></div>
                                 <div class="field"><label><input id="rules-team-count" type="checkbox"> Für Team-Gesamtwertung zählen</label></div>
                             </div><button class="btn" type="submit">Wettbewerbsregeln speichern</button>
                         </form>
@@ -176,7 +206,6 @@
                             <div class="form-grid">
                                 <div class="field"><label for="rules-tour">Tour oder Serie</label><select id="rules-tour" required></select></div>
                                 <div class="field"><label for="tour-individual-mode">Einzelwertung</label><select id="tour-individual-mode"><option value="rank">Punkte nach Platzierung</option><option value="jump">Sprungpunkte</option></select></div>
-                                <div class="field"><label for="tour-team-mode">Team- / Super-Team-Punkte</label><select id="tour-team-mode"><option value="none">Nicht auf Athleten verteilen</option><option value="split">Gleichmäßig auf Teilnehmer verteilen</option></select></div>
                                 <div class="field"><label for="tour-nominations">Tourmeldung</label><select id="tour-nominations"><option value="manual">Wettbewerbe einzeln bestätigen</option><option value="automatic">Automatisch für Einzelwettbewerbe melden</option></select></div>
                                 <div class="field"><label for="tour-bonus-table">Serienbonus nach Rang</label><input id="tour-bonus-table" placeholder="40; 32; 26"></div>
                                 <div class="field"><label for="tour-momentum-event">Finalbonus bei Wettbewerb</label><select id="tour-momentum-event"></select></div>
@@ -197,7 +226,7 @@
                 <details class="panel rule-notes">
                     <summary>Hinweise zum Regelwerk</summary>
                     <p>Erfasste Sprünge werden nach den konfigurierten Punktetabellen ausgewertet; manuelle Altdaten bleiben davon getrennt. Teil D hat bei Serienregeln grundsätzlich Vorrang. Manager können auch Athleten sein; die Kennzeichnung „Kaderplatz“ ist unabhängig von der Managerrolle.</p>
-                    <p>Für 2026/27 gilt nach Entscheidung des Veranstalters: PünkiGold hat HS 222. Für Pünki Power zählen die drei Serienwettbewerbe; der Durchschnitt umfasst Weite, Haltung und Kompensation. Aufgeteilte Punkte aus Team und Super-Team zählen zur Pünki-Seven-Einzelwertung.</p>
+                    <p>Für 2026/27 gilt nach Entscheidung des Veranstalters: PünkiGold hat HS 222. Für Pünki Power zählen die drei Serienwettbewerbe; der Durchschnitt umfasst Weite, Haltung und Kompensation. In Team- und Super-Team-Wettbewerben erhält jeder teilnehmende Athlet die volle Einzelpunktzahl seines Teamrangs.</p>
                     <p>Für MicroJump Mastery müssen Athleten in beiden Einzelwettbewerben und mit ihrem Team im Teamwettbewerb unter den besten zehn stehen. Im Teamwettbewerb zählt der Teamrang für die teilnehmenden Athleten.</p>
                 </details>
             </div>
@@ -205,9 +234,10 @@
     </div>
     <script src="js/supabase-config.js?v=2" defer></script>
     <script src="js/auth.js?v=2" defer></script>
-    <script src="js/scoring.js?v=5" defer></script>
+    <script src="js/scoring.js?v=6" defer></script>
+    <script src="js/workflow.js?v=1" defer></script>
     <script src="js/verwaltung.js?v=5" defer></script>
-    <script src="js/live.js?v=5" defer></script>
-    <script src="js/nominations.js?v=4" defer></script>
+    <script src="js/live.js?v=6" defer></script>
+    <script src="js/nominations.js?v=5" defer></script>
 </body>
 </html>

@@ -80,13 +80,8 @@ begin
   exception when raise_exception then
     if sqlerrm = 'stale jump accepted' then raise; end if;
   end;
-  begin
-    perform public.msc_manage_jump(null, null, '2026/27', event, athlete2, team, 0,
-      '{"mode":"manual","points":100,"distance":null,"marks":null,"wind":null,"gate":null}', false);
-    raise exception 'qualification jump accepted for a standard event';
-  exception when raise_exception then
-    if sqlerrm = 'qualification jump accepted for a standard event' then raise; end if;
-  end;
+  perform public.msc_manage_jump(null, null, '2026/27', event, athlete2, team, 0,
+    '{"mode":"manual","points":100,"distance":null,"marks":null,"wind":null,"gate":null}', false);
   begin
     perform public.msc_manage_jump(null, null, '2026/27', event, athlete, team, 1,
       '{"mode":"manual","points":100,"distance":null,"marks":null,"wind":null,"gate":null}', false);
@@ -94,8 +89,6 @@ begin
   exception when unique_violation then null;
   end;
   rule_id := (public.msc_manage_rule(null, null, '2026/27', 'event', event, '{"rankingMode":"knockout"}', false)->>'id')::uuid;
-  perform public.msc_manage_jump(null, null, '2026/27', event, athlete2, team, 0,
-    '{"mode":"manual","points":100,"distance":null,"marks":null,"wind":null,"gate":null}', false);
   perform public.msc_manage_rule(null, null, '2026/27', 'event', other_event, '{"resultType":"Team"}', false);
   begin
     perform public.msc_manage_jump(null, null, '2026/27', other_event, athlete, null, 1,

@@ -219,7 +219,7 @@ begin
     delete from public.msc_rules where id = p_id;
     return jsonb_build_object('ok', true);
   end if;
-  if jsonb_typeof(p_data) is distinct from 'object' or length(p_data::text) > 16000 then
+  if jsonb_typeof(p_data) is distinct from 'object' or length(p_data::text) > 100000 then
     raise exception 'Ungültige Regelkonfiguration.';
   end if;
   if p_scope = 'event' and p_data ? 'resultType' and (
@@ -262,11 +262,16 @@ begin
       raise exception 'Sprung wurde zwischenzeitlich geändert oder gelöscht.';
     end if;
   elsif p_revision is not null or p_delete then raise exception 'Ungültige Revision.'; end if;
+  if exists (select 1 from public.msc_rules where season_id = p_season and scope = 'event'
+      and target_id in (p_event, old_jump.event_id) and data->'final' = 'true'::jsonb) then
+    raise exception 'Wettbewerb ist endgültig. Vor Änderungen zuerst wieder öffnen.';
+  end if;
   if p_delete then
     delete from public.msc_jumps where id = p_id;
     return jsonb_build_object('ok', true);
   end if;
-  select e.data->>'format', coalesce(r.data->>'resultType', e.data->>'format', 'Einzel'),
+  select e.data->>'format', case when e.data->>'format' = 'Sonstiges'
+      then coalesce(r.data->>'resultType', 'Einzel') else e.data->>'format' end,
     coalesce(r.data->>'rankingMode', 'standard')
     into event_format, result_type, ranking_mode
     from public.tour_records e left join public.msc_rules r
@@ -281,8 +286,8 @@ begin
   ) then raise exception 'Team gehört nicht zur Saison.'; end if;
   if result_type in ('Team', 'Super-Team') and p_team is null then raise exception 'Team ist erforderlich.'; end if;
   if p_round is null or p_round not between 0 and 20 then raise exception 'Ungültiger Durchgang.'; end if;
-  if p_round = 0 and ranking_mode <> 'knockout' then
-    raise exception 'Qualifikationssprünge sind nur für K.-o.-Wettbewerbe zulässig.';
+  if p_round = 0 and result_type in ('Team', 'Super-Team') then
+    raise exception 'Team- und Super-Team-Wettbewerbe haben keine Qualifikation.';
   end if;
   if ranking_mode = 'knockout' and (event_format <> 'Einzel' or result_type <> 'Einzel') then
     raise exception 'K.-o.-Wettbewerbe müssen Einzelwettbewerbe sein.';

@@ -34,7 +34,7 @@ test("team results add actual participants' jumps and reject duplicate rounds", 
     assert.throws(() => eventResults(event, [...jumps, { ...jumps[0], round: 2, team: "u" }]), /mehrere Teams/);
 });
 
-test("live standings use editable point tables, team splitting and only award final bonuses once complete", () => {
+test("team participants receive full individual points and final bonuses wait for completion", () => {
     const tour = { id: "tour", individualMode: "rank", teamMode: "split", bonusTable: [40, 32],
         momentum: { event: "e1", points: 15 } };
     const common = { tour: "tour", pointsTable: [100, 80], multiplier: 1, winnerBonus: 0 };
@@ -50,12 +50,66 @@ test("live standings use editable point tables, team splitting and only award fi
     ];
     const live = calculateStandings({ events, tours: [tour], jumps });
     assert.equal(live.provisional, true);
-    assert.deepEqual(live.tourStandings.get("tour").map((s) => [s.id, s.points]), [["a", 150], ["b", 130]]);
-    assert.deepEqual(live.individual.map((s) => [s.id, s.points]), [["a", 100], ["b", 80]]);
+    assert.deepEqual(live.tourStandings.get("tour").map((s) => [s.id, s.points]), [["a", 200], ["b", 180]]);
+    assert.deepEqual(live.individual.map((s) => [s.id, s.points]), [["a", 200], ["b", 180]]);
     events[1].final = true;
     const final = calculateStandings({ events, tours: [tour], jumps });
     assert.equal(final.provisional, false);
-    assert.deepEqual(final.individual.map((s) => [s.id, s.points]), [["a", 155], ["b", 112]]);
+    assert.deepEqual(final.individual.map((s) => [s.id, s.points]), [["a", 255], ["b", 212]]);
+});
+
+test("every team and super-team participant gets the configured full individual points by team rank", () => {
+    for (const [type, size] of [["Team", 4], ["Super-Team", 2]]) {
+        const event = { id: "e", tour: "t", block: "Block", format: type, pointsTable: [400, 350, 300, 250, 200, 150, 100],
+            multiplier: 1, winnerBonus: 0, countTeam: true, final: true };
+        const tour = { id: "t", individualMode: "rank", bonusTable: [] };
+        const expected = [100, 70, 50, 40, 30, 25, 20];
+        const jumps = expected.flatMap((points, index) => Array.from({ length: size }, (_, athlete) => ({
+            event: "e", athlete: `a${index}-${athlete}`, team: `t${index}`, round: 1,
+            mode: "manual", points: 200 - index * 10
+        })));
+        const result = calculateStandings({ events: [event], tours: [tour], jumps });
+        expected.forEach((points, index) => {
+            for (let athlete = 0; athlete < size; athlete++) {
+                const id = `a${index}-${athlete}`;
+                assert.equal(result.individual.find((entry) => entry.id === id).points, points);
+                assert.equal(result.tourStandings.get("t").find((entry) => entry.id === id).points, points);
+                assert.equal(result.blockStandings.get("Block").individual.find((entry) => entry.id === id).points, points);
+            }
+        });
+        const custom = calculateStandings({ events: [{ ...event, teamIndividualTable: [77] }], tours: [tour], jumps,
+            season: { teamIndividual: [88] } });
+        assert.equal(custom.individual.find((entry) => entry.id === "a0-0").points, 77);
+        const independent = calculateStandings({ events: [{ ...event, worldCup: false }], tours: [tour], jumps });
+        assert.deepEqual(independent.individual, []);
+        assert.equal(independent.tourStandings.get("t").find((entry) => entry.id === "a0-0").points, 100);
+    }
+});
+
+test("live projection includes current series bonuses without changing the official standings", () => {
+    const tour = { id: "tour", individualMode: "rank", teamMode: "none", bonusTable: [40, 20],
+        momentum: { event: "e2", points: 15 }, mastery: { rank: 1, points: 20 },
+        power: { points: 18, series: true, worldCup: true } };
+    const common = { tour: "tour", pointsTable: [100, 80], multiplier: 1, winnerBonus: 0,
+        format: "Einzel", countWorldCup: true };
+    const events = [{ ...common, id: "e1", final: true }, { ...common, id: "e2", final: false }];
+    const jumps = [
+        { event: "e1", athlete: "a", round: 1, mode: "manual", points: 130 },
+        { event: "e1", athlete: "b", round: 1, mode: "manual", points: 110 },
+        { event: "e2", athlete: "b", round: 0, mode: "manual", points: 500 }
+    ];
+    const official = calculateStandings({ events, tours: [tour], jumps });
+    const projected = calculateStandings({ events, tours: [tour], jumps, projectedTourBonuses: true, provisionalEventId: "e2" });
+    assert.deepEqual(official.individual.map(({ id, points }) => [id, points]), [["a", 100], ["b", 80]]);
+    assert.deepEqual(projected.individual.map(({ id, points }) => [id, points]), [["a", 178], ["b", 100]]);
+    assert.deepEqual(projected.tourStandings.get("tour").map(({ id, points }) => [id, points]), [["a", 138], ["b", 80]]);
+    assert.match(projected.warnings.join(" "), /Hochrechnung/);
+    jumps.push({ event: "e2", athlete: "b", round: 1, mode: "manual", points: 150 });
+    jumps.push({ event: "e2", athlete: "a", round: 1, mode: "manual", points: 120 });
+    const updated = calculateStandings({ events, tours: [tour], jumps, projectedTourBonuses: true, provisionalEventId: "e2" });
+    assert.equal(updated.results.get("e2").entries[0].id, "b");
+    assert.equal(updated.results.get("e2").entries[0].points, 150);
+    assert.ok(updated.individual.some((entry) => entry.id === "b" && entry.points >= 195));
 });
 
 test("independent tours keep their own results and bonuses without affecting either world cup", () => {
@@ -115,7 +169,7 @@ test("mastery uses the team rank only for athletes who actually participated", (
         { event: "e2", athlete: "a", team: "t", round: 1, mode: "manual", points: 120 }
     ];
     const final = calculateStandings({ events, tours: [tour], jumps });
-    assert.deepEqual(final.individual.map((s) => [s.id, s.points]), [["a", 20]]);
+    assert.deepEqual(final.individual.map((s) => [s.id, s.points]), [["a", 120]]);
 });
 
 test("Pünki Power waits for final results and does not invent a tie breaker", () => {
@@ -129,14 +183,14 @@ test("Pünki Power waits for final results and does not invent a tie breaker", (
         { event: "e2", athlete: "b", team: "t", round: 1, mode: "manual", points: 100 }
     ];
     let result = calculateStandings({ events, tours: [tour], jumps });
-    assert.equal(result.individual.length, 0);
+    assert.deepEqual(result.individual.map(({ id, points }) => [id, points]), [["a", 100], ["b", 100]]);
     events[1].final = true;
     result = calculateStandings({ events, tours: [tour], jumps });
     assert.match(result.warnings.join(" "), /ohne Weiten offen/);
-    assert.equal(result.individual.length, 0);
+    assert.deepEqual(result.individual.map(({ id, points }) => [id, points]), [["a", 100], ["b", 100]]);
     jumps.forEach((jump) => { jump.distance = jump.athlete === "a" ? 150 : 140; });
     result = calculateStandings({ events, tours: [tour], jumps });
-    assert.deepEqual(result.individual, [{ id: "a", points: 18, rank: 1 }]);
+    assert.deepEqual(result.individual.map(({ id, points }) => [id, points]), [["a", 118], ["b", 100]]);
 });
 
 test("tour nominations apply only to individual events when configured and direct nominations take precedence", () => {
@@ -178,6 +232,27 @@ test("incomplete knockout results are not awarded as official standings", () => 
     assert.deepEqual(result.individual, []);
     assert.deepEqual(result.tourStandings.get("t"), []);
     assert.match(result.warnings.join(" "), /keine Wertungspunkte vergeben/);
+});
+
+test("live knockout projection includes provisional event and tour bonuses without awarding official points", () => {
+    const event = { id: "e", tour: "t", format: "Einzel", rankingMode: "knockout", final: false,
+        pointsTable: [100, 80], multiplier: 1, winnerBonus: 0, countWorldCup: true };
+    const tour = { id: "t", individualMode: "rank", teamMode: "none", bonusTable: [40, 20] };
+    const nominations = Array.from({ length: 30 }, (_, index) => ({ event: "e", athlete: `a${index + 1}` }));
+    const jumps = nominations.map((nomination, index) => ({ event: "e", athlete: nomination.athlete,
+        round: 0, mode: "manual", points: 200 - index }));
+    jumps.push({ event: "e", athlete: "a1", round: 1, mode: "manual", points: 110 });
+    const official = calculateStandings({ events: [event], tours: [tour], jumps, nominations });
+    const projected = calculateStandings({ events: [event], tours: [tour], jumps, nominations,
+        projectedTourBonuses: true, provisionalEventId: "e" });
+    assert.deepEqual(official.individual, []);
+    assert.deepEqual(projected.individual.map(({ id, points }) => [id, points]), [["a1", 140]]);
+    assert.match(projected.warnings.join(" "), /vorläufig als Sieger/);
+    jumps.push({ event: "e", athlete: "a20", round: 1, mode: "manual", points: 110 });
+    const tied = calculateStandings({ events: [event], tours: [tour], jumps, nominations,
+        projectedTourBonuses: true, provisionalEventId: "e" });
+    assert.deepEqual(tied.individual, []);
+    assert.match(tied.warnings.join(" "), /Gleichstand/);
 });
 
 test("knockout pairs inverse seeds, resolves a tied duel explicitly, and ranks finalists ahead of eliminated jumpers", () => {
@@ -259,12 +334,12 @@ test("Sonstiges events use the configured individual, team, or super-team result
         } else {
             assert.deepEqual(result.results.get("e").entries.map((entry) => entry.id), ["one", "two"]);
             assert.equal(result.team[0].points, table[0]);
-            assert.deepEqual(result.individual, []);
+            assert.deepEqual(result.individual.map(({ id, points }) => [id, points]), [["a", 100], ["b", 70]]);
         }
     }
 });
 
-test("block standings keep individual and team awards separate", () => {
+test("block standings include individual awards from both individual and team events", () => {
     const common = { block: "Finalblock", pointsTable: [100, 80], multiplier: 1, winnerBonus: 0, final: false };
     const events = [{ ...common, id: "e", format: "Einzel" }, { ...common, id: "t", format: "Team" }];
     const jumps = [
@@ -272,11 +347,11 @@ test("block standings keep individual and team awards separate", () => {
         { event: "t", athlete: "a", team: "team", round: 1, mode: "manual", points: 110 }
     ];
     const standings = calculateStandings({ events, tours: [], jumps }).blockStandings.get("Finalblock");
-    assert.deepEqual(standings.individual, [{ id: "a", points: 100, rank: 1 }]);
+    assert.deepEqual(standings.individual, [{ id: "a", points: 200, rank: 1 }]);
     assert.deepEqual(standings.team, [{ id: "team", points: 100, rank: 1 }]);
 });
 
-test("a series can maintain its own team table without allocating team points to individuals", () => {
+test("a series maintains separate team and individual team-event tables", () => {
     const event = { id: "e", tour: "t", format: "Team", pointsTable: [400, 350], multiplier: 1,
         winnerBonus: 0, final: false, countTeam: true };
     const tour = { id: "t", individualMode: "rank", teamMode: "none", teamSeries: true, bonusTable: [] };
@@ -288,7 +363,7 @@ test("a series can maintain its own team table without allocating team points to
     assert.deepEqual(result.tourTeamStandings.get("t"), [
         { id: "one", points: 400, rank: 1 }, { id: "two", points: 350, rank: 2 }
     ]);
-    assert.deepEqual(result.tourStandings.get("t"), []);
+    assert.deepEqual(result.tourStandings.get("t").map(({ id, points }) => [id, points]), [["a", 100], ["b", 70]]);
 });
 
 test("Pünki Power compares the average per jump rather than rewarding more jumps", () => {

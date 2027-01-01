@@ -3,6 +3,7 @@
 window.MSCLive = (() => {
     const $ = (id) => document.getElementById(id);
     const scoring = window.MSCScoring;
+    const workflow = window.MSCWorkflow;
     let activeEvent = "";
     let selectedRuleEvent = "";
     let selectedRuleTour = "";
@@ -12,6 +13,10 @@ window.MSCLive = (() => {
     const duelChoices = new Map();
     const lotteryChoices = new Map();
     const qualificationOrders = new Map();
+    let workflowDirty = false;
+    let workflowVersion = null;
+    let orderDraft = null;
+    let orderRenderKey = "";
     let initialized = false;
 
     function state() { return window.MSCAdmin.state(); }
@@ -77,7 +82,7 @@ window.MSCLive = (() => {
         const own = eventRule(event.id);
         const tour = event.data.tour ? tourRule(event.data.tour) : {};
         const worldCup = own.worldCup !== false && tour.worldCup !== false;
-        const resultType = own.resultType || (event.data.format === "Sonstiges" ? "Einzel" : event.data.format);
+        const resultType = event.data.format === "Sonstiges" ? own.resultType || "Einzel" : event.data.format;
         const isTeam = ["Team", "Super-Team"].includes(resultType);
         return {
             multiplier: own.multiplier ?? 1, winnerBonus: own.winnerBonus ?? 0,
@@ -85,6 +90,7 @@ window.MSCLive = (() => {
             countWorldCup: worldCup && (own.countWorldCup ?? (!isTeam && event.data.format !== "Sonstiges")),
             countTeam: worldCup && (own.countTeam ?? (isTeam && tour.teamOverall !== false)),
             final: own.final ?? false, pointsTable: own.pointsTable || null,
+            teamIndividualTable: own.teamIndividualTable || null,
             hill: own.hill || {}, block: own.block || "", rankingMode: own.rankingMode || "standard",
             knockoutWinners: own.knockoutWinners || {}, qualificationDecision: own.qualificationDecision || null,
             finalissimo: own.finalissimo ?? null, hillType: own.hillType || ""
@@ -94,7 +100,7 @@ window.MSCLive = (() => {
         return { ...item.data, id: item.id, event: item.event_id, athlete: item.athlete_id,
             team: item.team_id || "", round: item.round_number, revision: item.revision };
     }
-    function scores(projected = false) {
+    function scores(projected = false, excludedEvent = "") {
         const seasonRule = rule("season")?.data;
         if (!seasonRule) throw new Error("Bitte zuerst die Punktetabellen für diese Saison einrichten.");
         const jumps = state().liveJumps.map(jumpModel);
@@ -112,16 +118,216 @@ window.MSCLive = (() => {
         const tours = byKind("tours").map((record) => {
             const config = tourRule(record.id);
             return { id: record.id, worldCup: config.worldCup !== false, individualMode: config.individualMode || "rank",
-                teamMode: config.teamMode || "none", bonusTable: config.bonusTable || [],
+                bonusTable: config.bonusTable || [],
                 momentum: config.momentum || null, mastery: config.mastery || null, power: config.power || null,
                 tieDecisions: config.tieDecisions || [], teamSeries: Boolean(config.teamSeries) };
         });
         const nominations = events.flatMap((event) =>
             scoring.nominationsForEvent(state().records, state().scoringRules, event.id)
                 .map((item) => ({ ...item, event: event.id })));
-        const includedJumps = jumps.filter((jump) => jump.event === activeEvent ||
-            events.some((event) => event.id === jump.event && eventRule(event.id).final === true));
-        return scoring.calculateStandings({ events, tours, jumps: includedJumps, nominations, season: seasonRule });
+        const includedJumps = jumps.filter((jump) => excludedEvent
+            ? jump.event !== excludedEvent && eventRule(jump.event).final === true
+            : jump.event === activeEvent || eventRule(jump.event).final === true);
+        return scoring.calculateStandings({ events, tours, jumps: includedJumps, nominations, season: seasonRule,
+            projectedTourBonuses: projected,
+            provisionalEventId: excludedEvent || (projected && !eventRule(activeEvent).final ? activeEvent : null) });
+    }
+    function workflowEvent(record) {
+        return { ...record.data, ...eventSettings(record), id: record.id };
+    }
+    function workflowNominations(record) {
+        return scoring.nominationsForEvent(state().records, state().scoringRules, record.id).map((entry) => {
+            const original = byKind("nominations").find((item) => item.data.athlete === entry.athlete &&
+                (entry.source === "event" ? item.data.target === "event" && item.data.event === record.id
+                    : item.data.target === "tour" && item.data.tour === record.data.tour));
+            return { ...entry, note: original?.data.note || "" };
+        });
+    }
+    function eligibilityBasis(record) {
+        return JSON.stringify({ hillType: eventSettings(record).hillType, resultType: eventSettings(record).resultType,
+            nominations: workflowNominations(record)
+                .map((entry) => [entry.athlete, entry.team, entry.note]).sort() });
+    }
+    function workflowPlan(record, stage) {
+        const event = workflowEvent(record);
+        const standings = scores(false, record.id);
+        const team = ["Team", "Super-Team"].includes(event.resultType);
+        const ranking = event.tour
+            ? (team ? standings.tourTeamStandings.get(event.tour) : standings.tourStandings.get(event.tour)) || []
+            : team ? standings.team : standings.individual;
+        const names = Object.fromEntries(state().records.map((item) => [item.id, item.data.name || ""]));
+        return workflow.plan({ event, config: eventRule(record.id).workflow || {},
+            nominations: workflowNominations(record),
+            jumps: state().liveJumps.map(jumpModel), stage, standings: ranking, names });
+    }
+    function setNextAthlete(plan) {
+        if (jumpEditing || dirtyJump || !plan || plan.blocked) return;
+        $("jump-athlete").value = plan.next;
+        const nomination = scoring.nominationsForEvent(state().records, state().scoringRules, activeEvent)
+            .find((item) => item.athlete === plan.next);
+        $("jump-team").value = nomination?.team || "";
+    }
+    function seasonVersions() {
+        const versions = (items) => items.map((item) => [item.id, item.revision])
+            .sort((a, b) => a[0].localeCompare(b[0], "en"));
+        return { records: versions(state().records), rules: versions(state().scoringRules),
+            jumps: versions(state().liveJumps) };
+    }
+    function reviewCompletion(record, data) {
+        const event = workflowEvent(record);
+        if ((data.rankingMode || "standard") !== event.rankingMode ||
+            (data.resultType || (record.data.format === "Sonstiges" ? "Einzel" : record.data.format)) !== event.resultType ||
+            ["kPoint", "base", "perMeter"].some((key) => (data.hill?.[key] ?? null) !== (event.hill?.[key] ?? null))) {
+            throw new Error("Geänderte Ergebnisart, K.-o.-Modus oder Schanzenwerte zuerst speichern und danach den Abschluss prüfen.");
+        }
+        const nominations = workflowNominations(record);
+        const jumps = state().liveJumps.map(jumpModel).filter((jump) => jump.event === record.id);
+        if (!jumps.some((jump) => Number(jump.round) > 0)) throw new Error("Ohne Wettkampfsprung kann kein Ergebnis freigegeben werden.");
+        if (event.rankingMode === "knockout" && !scoring.knockoutResults(event, jumps, nominations).complete) {
+            throw new Error("Das K.-o.-Ergebnis ist noch nicht vollständig. Bitte Qualifikation, Duelle und Finale abschließen.");
+        }
+        const issues = workflow.validateNominations(event, nominations);
+        const config = eventRule(record.id).workflow || {};
+        for (const stage of workflow.stages(event, config)) {
+            const plan = workflowPlan(record, stage);
+            const label = stage === 0 ? "Qualifikation" : `${stage}. Durchgang`;
+            const missing = plan.order.filter((id) => !plan.done.includes(id));
+            const extra = plan.done.filter((id) => !plan.order.includes(id));
+            if (plan.blocked) issues.push(`${label}: Startliste oder Entscheidung noch offen.`);
+            if (stage > 0 && !plan.order.length) issues.push(`${label}: keine Startliste.`);
+            if (missing.length) issues.push(`${label}: ${missing.length} Sprünge fehlen.`);
+            if (extra.length) issues.push(`${label}: ${extra.length} Sprünge außerhalb der Startliste.`);
+            if (plan.notices.some((notice) => notice.includes("veraltet"))) issues.push(`${label}: gespeicherte Startliste ist veraltet.`);
+        }
+        if (eventRule(record.id).workflow?.eligibilityBasis !== eligibilityBasis(record)) {
+            issues.push("Startberechtigungen und gegebenenfalls Flugfreigaben der aktuellen Meldungen wurden noch nicht bestätigt.");
+        }
+        const unique = [...new Set(issues)];
+        const expected = seasonVersions();
+        let note = "";
+        if (unique.length) {
+            const answer = prompt(`Abschlussprüfung:\n\n${unique.join("\n")}\n\nFür eine bewusste Freigabe trotz dieser Punkte bitte eine Begründung eingeben. Abbrechen beendet die Freigabe.`);
+            if (answer === null || !answer.trim()) throw new Error("Freigabe ohne Begründung abgebrochen.");
+            note = answer.trim();
+        } else if (!confirm("Abschlussprüfung bestanden. Ergebnis endgültig freigeben?")) {
+            throw new Error("Freigabe abgebrochen.");
+        }
+        return { expected, data: { ...data, final: true,
+            finalReview: { warnings: unique, note, reviewedAt: new Date().toISOString() } } };
+    }
+    async function finalizeEvent(record, data, version) {
+        const review = reviewCompletion(record, data);
+        await window.MSCAdmin.request("msc_finalize_event", {
+            p_id: version?.id || null, p_revision: version?.revision || null,
+            p_season: state().selectedSeason, p_target: record.id,
+            p_data: review.data, p_expected: review.expected
+        });
+    }
+    function renderOrderList(plan, nominations) {
+        const stage = Number($("jump-round").value);
+        const editable = Boolean(state().session && state().online);
+        if (!orderDraft || orderDraft.event !== activeEvent || orderDraft.stage !== stage ||
+            (!orderDraft.dirty && orderDraft.basis !== plan.basis)) {
+            const ordered = [...plan.order, ...nominations.map((entry) => entry.athlete).filter((id) => !plan.order.includes(id))];
+            orderDraft = { event: activeEvent, stage, basis: plan.basis, dirty: false,
+                version: snapshotRule("event", activeEvent),
+                reason: eventRule(activeEvent).workflow?.orders?.[String(stage)]?.reason || "",
+                entries: ordered.map((id) => ({ id, selected: plan.order.includes(id) })) };
+            $("workflow-reason").value = orderDraft.reason;
+        }
+        if (!orderDraft.dirty) orderDraft.version = snapshotRule("event", activeEvent);
+        $("workflow-order-note").textContent = plan.overridden
+            ? `Gespeicherte manuelle Startliste${orderDraft.reason ? ` · Begründung: ${orderDraft.reason}` : ""}. Bei Änderungen der Grundlage muss sie erneut bestätigt werden.`
+            : "Automatischer Vorschlag. Auswahl und Reihenfolge können hier geändert und für alle gespeichert werden.";
+        $("workflow-reason-field").hidden = !editable;
+        $("workflow-order-save").hidden = !editable;
+        $("workflow-order-reset").hidden = !editable;
+        const key = JSON.stringify([editable, orderDraft.entries, plan.done]);
+        if (orderRenderKey === key) return;
+        orderRenderKey = key;
+        const list = $("workflow-order-list"); list.replaceChildren();
+        orderDraft.entries.forEach((entry, index) => {
+            const row = document.createElement("div"); row.className = "workflow-order-row";
+            const label = document.createElement("label");
+            const check = document.createElement("input"); check.type = "checkbox"; check.checked = entry.selected;
+            check.disabled = !editable;
+            check.addEventListener("change", () => { entry.selected = check.checked; orderDraft.dirty = true; });
+            const text = document.createElement("span");
+            text.textContent = `${name(entry.id)}${plan.done.includes(entry.id) ? " · Sprung erfasst" : ""}`;
+            label.append(check, text); row.appendChild(label);
+            if (editable) {
+                for (const [symbol, direction] of [["↑", -1], ["↓", 1]]) {
+                    const button = document.createElement("button"); button.type = "button";
+                    button.className = "btn-small"; button.textContent = symbol;
+                    button.setAttribute("aria-label", `${name(entry.id)} ${direction < 0 ? "nach oben" : "nach unten"}`);
+                    button.disabled = index + direction < 0 || index + direction >= orderDraft.entries.length;
+                    button.addEventListener("click", () => {
+                        const entries = orderDraft.entries;
+                        [entries[index], entries[index + direction]] = [entries[index + direction], entries[index]];
+                        orderDraft.dirty = true; orderRenderKey = ""; renderOrderList(plan, nominations);
+                    });
+                    row.appendChild(button);
+                }
+            }
+            list.appendChild(row);
+        });
+    }
+    function renderWorkflow(record, nominations) {
+        if (!record) return;
+        const event = workflowEvent(record);
+        const config = eventRule(record.id).workflow || {};
+        const settings = workflow.defaults(event, config);
+        const teamEvent = ["Team", "Super-Team"].includes(event.resultType);
+        const editable = Boolean(state().session && state().online);
+        $("workflow-form").hidden = !editable;
+        $("workflow-finish").hidden = !editable || event.final;
+        if (!workflowDirty) {
+            $("workflow-qualification").checked = settings.qualification;
+            $("workflow-qualification").disabled = event.rankingMode === "knockout" || teamEvent;
+            $("workflow-rounds").value = settings.rounds;
+            $("workflow-rounds").disabled = event.rankingMode === "knockout";
+            $("workflow-seeded").value = settings.seeded;
+            $("workflow-qualifiers").value = settings.qualifiers;
+            $("workflow-finalists").value = settings.finalists;
+            $("workflow-qualification-max").value = settings.qualificationMax;
+            $("workflow-eligibility").checked = config.eligibilityBasis === eligibilityBasis(record);
+            $("workflow-seeded").disabled = event.rankingMode === "knockout" || teamEvent;
+            $("workflow-qualifiers").disabled = event.rankingMode === "knockout" || teamEvent;
+            $("workflow-finalists").disabled = event.rankingMode === "knockout";
+            $("workflow-qualification-max").disabled = event.rankingMode === "knockout" || teamEvent;
+            $("workflow-finalists-label").textContent = teamEvent
+                ? "Teams ab dem 2. Durchgang (0 = alle)" : "Plätze ab dem 2. Durchgang (0 = alle)";
+            workflowVersion = snapshotRule("event", activeEvent);
+        }
+        const rounds = workflow.stages(event, config);
+        for (const jump of state().liveJumps.filter((item) => item.event_id === record.id)) {
+            if (!rounds.includes(jump.round_number)) rounds.push(jump.round_number);
+        }
+        rounds.sort((a, b) => a - b);
+        let current = $("jump-round").value;
+        if (!rounds.includes(Number(current)) || current === "") current = String(rounds[0]);
+        fillSelect("jump-round", rounds.map((round) => [String(round), round === 0 ? "Qualifikation" : `${round}. Durchgang`]), current, "Durchgang wählen");
+        if (!workflow.stages(event, config).includes(Number(current))) {
+            $("workflow-status").textContent = "Dieser bereits erfasste Durchgang ist im aktuellen Ablauf nicht vorgesehen. Ablauf bitte überprüfen.";
+            $("workflow-next").textContent = "Bestehende Sprünge bleiben erhalten.";
+            return;
+        }
+        const plan = workflowPlan(record, Number(current));
+        const source = event.tour ? "Serienrangliste" : "Weltcuprangliste";
+        const messages = [`Startvorschlag: umgekehrte ${source}; Gleichstände und fehlende Platzierungen bitte prüfen.`,
+            `${plan.done.filter((id) => plan.order.includes(id)).length} von ${plan.order.length} Sprüngen erfasst.`,
+            ...plan.notices];
+        if (config.eligibilityBasis !== eligibilityBasis(record)) {
+            messages.push("Startberechtigungen und gegebenenfalls Flugfreigaben selbst prüfen und unter Ablauf bestätigen.");
+        }
+        if (event.final) messages.push("Wettbewerb ist als endgültig markiert. Änderungen und Wertungen sorgfältig prüfen.");
+        $("workflow-status").textContent = messages.join(" ");
+        $("workflow-next").textContent = plan.blocked
+            ? "Startliste noch nicht automatisch festgelegt. Fehlende Entscheidungen prüfen oder Startliste manuell speichern."
+            : !plan.order.length ? "Keine Startteilnehmer für diesen Durchgang. Meldungen und Ablauf bitte prüfen."
+                : plan.next ? `Als Nächstes: ${name(plan.next)}` : "Für diese Startliste sind alle Sprünge erfasst.";
+        renderOrderList(plan, nominations);
+        setNextAthlete(plan);
     }
     function renderTieDecisions(result) {
         const node = $("live-decisions"); node.replaceChildren();
@@ -324,6 +530,17 @@ window.MSCLive = (() => {
                 ? "Roh-Punktestand (K.-o.-Ergebnis noch offen)" : "Live-Ergebnis";
             rankingTable($("live-ranking"), event?.entries || [], "Athlet / Team");
             renderDuels(competition, event);
+            if (competition && eventSettings(competition).rankingMode !== "knockout") {
+                const qualification = scoring.eventResults(workflowEvent(competition),
+                    state().liveJumps.map(jumpModel).filter((jump) => Number(jump.round) === 0));
+                const node = $("live-qualification"); node.replaceChildren();
+                if (qualification.entries.length) {
+                    const heading = document.createElement("h4"); heading.textContent = "Qualifikation";
+                    const table = document.createElement("div");
+                    rankingTable(table, qualification.entries, "Athlet");
+                    node.append(heading, table);
+                }
+            }
             rankingTable($("live-worldcup"), projected.individual, "Athlet");
             rankingTable($("live-team"), projected.team, "Team");
             const blocksNode = $("live-blocks"); blocksNode.replaceChildren();
@@ -364,7 +581,7 @@ window.MSCLive = (() => {
                 warnings.push("Andere noch nicht endgültige Wettbewerbe sind in dieser Hochrechnung nicht enthalten.");
             }
             if (byKind("results").length) warnings.push("Manuell erfasste Altdaten werden nicht automatisch in diese Sprungwertung übernommen.");
-            show("live-message", ["Theoretische Stände berücksichtigen nur bislang erfasste Sprünge; offene Wettbewerbe und Boni sind vorläufig.", ...warnings].join(" "), warnings.length > 0);
+            show("live-message", ["Hochrechnung einschließlich möglicher Serienboni: Sie zeigt, wie die Wertung anhand der bisher erfassten Sprünge stünde. Offene Wettbewerbe, Bedingungen und Boni bleiben vorläufig.", ...warnings].join(" "), warnings.length > 0);
         } catch (error) {
             nodes.forEach((id) => { $(id).textContent = "Wertung nicht verfügbar."; });
             $("live-duels").replaceChildren();
@@ -396,9 +613,7 @@ window.MSCLive = (() => {
         const event = selectedEvent(activeEvent);
         const settings = event && eventSettings(event);
         const isTeam = settings && ["Team", "Super-Team"].includes(settings.resultType);
-        const knockout = settings?.rankingMode === "knockout";
-        $("jump-round").min = knockout ? "0" : "1";
-        $("jump-round-label").textContent = knockout ? "Durchgang (0 = Qualifikation)" : "Durchgang";
+        $("jump-round-label").textContent = "Durchgang";
         $("jump-team-field").hidden = !isTeam;
         $("jump-team").required = Boolean(isTeam);
         try {
@@ -484,6 +699,11 @@ window.MSCLive = (() => {
         fillSelect("jump-athlete", athleteRows(nominations), $("jump-athlete").value, "Athlet auswählen");
         fillSelect("jump-team", teamRows(), $("jump-team").value, "Team auswählen");
         $("live-entry").hidden = !state().session || !state().online || !activeEvent;
+        try { renderWorkflow(competition, nominations); }
+        catch (error) {
+            $("workflow-status").textContent = `Wettkampfablauf nicht verfügbar: ${error.message}`;
+            $("workflow-next").textContent = "Bitte die Einstellungen und Punktetabellen prüfen.";
+        }
         updateJumpFields();
         renderJumps();
         displayScores();
@@ -499,6 +719,7 @@ window.MSCLive = (() => {
         $("rules-worldcup").value = tableText(data.worldCup);
         $("rules-team").value = tableText(data.team);
         $("rules-super").value = tableText(data.superTeam);
+        $("rules-team-individual").value = tableText(data.teamIndividual || scoring.TEAM_INDIVIDUAL_POINTS);
         ruleVersions.season = snapshotRule("season");
     }
     function loadEventRules() {
@@ -514,12 +735,14 @@ window.MSCLive = (() => {
             ? "" : config.finalissimo ? "yes" : "no";
         $("rules-hill-type").value = config.hillType || "";
         $("rules-table").value = tableText(config.pointsTable);
+        $("rules-team-individual-table").value = tableText(config.teamIndividualTable);
         $("rules-k").value = config.hill.kPoint ?? "";
         $("rules-base").value = config.hill.base ?? "";
         $("rules-meter").value = config.hill.perMeter ?? "";
         $("rules-final").checked = Boolean(config.final);
         const own = event ? eventRule(event.id) : {};
         const isTeam = ["Team", "Super-Team"].includes(config.resultType);
+        $("rules-worldcup-count-field").hidden = isTeam;
         $("rules-worldcup-count").checked = own.countWorldCup ?? (!isTeam && event?.data.format !== "Sonstiges");
         $("rules-team-count").checked = own.countTeam ?? (isTeam && (!event?.data.tour || tourRule(event.data.tour).teamOverall !== false));
         ruleVersions.event = snapshotRule("event", selectedRuleEvent);
@@ -527,7 +750,6 @@ window.MSCLive = (() => {
     function loadTourRules() {
         const config = tourRule(selectedRuleTour);
         $("tour-individual-mode").value = config.individualMode || "rank";
-        $("tour-team-mode").value = config.teamMode || "none";
         $("tour-nominations").value = config.nominationMode || "manual";
         $("tour-bonus-table").value = tableText(config.bonusTable);
         const events = byKind("events").filter((event) => event.data.tour === selectedRuleTour)
@@ -577,6 +799,7 @@ window.MSCLive = (() => {
     function reset() {
         activeEvent = ""; selectedRuleEvent = ""; selectedRuleTour = "";
         jumpEditing = null; dirtyJump = false; dirtyRuleForms.clear(); duelChoices.clear(); lotteryChoices.clear(); qualificationOrders.clear();
+        workflowDirty = false; workflowVersion = null; orderDraft = null; orderRenderKey = "";
         ruleVersions = { season: null, event: null, tour: null };
         $("jump-form").reset();
         show("live-message", "");
@@ -596,14 +819,99 @@ window.MSCLive = (() => {
     function initialize() {
         initialized = true;
         $("live-event").addEventListener("change", (event) => {
-            if ((dirtyJump || duelChoices.size || lotteryChoices.size || qualificationOrders.size) && !confirm("Ungespeicherte Eingaben verwerfen?")) {
+            if ((dirtyJump || workflowDirty || orderDraft?.dirty || duelChoices.size || lotteryChoices.size || qualificationOrders.size) && !confirm("Ungespeicherte Eingaben verwerfen?")) {
                 event.target.value = activeEvent; return;
             }
             activeEvent = event.target.value;
             duelChoices.clear();
             lotteryChoices.clear();
             qualificationOrders.clear();
+            workflowDirty = false; orderDraft = null; orderRenderKey = "";
             resetJump(); renderLive();
+        });
+        $("workflow-form").addEventListener("input", () => { workflowDirty = true; });
+        $("workflow-form").addEventListener("change", () => { workflowDirty = true; });
+        $("workflow-reason").addEventListener("input", (event) => {
+            if (orderDraft) { orderDraft.reason = event.target.value; orderDraft.dirty = true; }
+        });
+        $("workflow-form").addEventListener("submit", async (event) => {
+            event.preventDefault();
+            event.submitter.disabled = true;
+            try {
+                const record = selectedEvent(activeEvent);
+                if (!record) throw new Error("Bitte zuerst einen Wettbewerb auswählen.");
+                const current = eventRule(activeEvent).workflow || {};
+                const next = { ...current, qualification: $("workflow-qualification").checked,
+                    rounds: number($("workflow-rounds").value, "Durchgänge"),
+                    seeded: number($("workflow-seeded").value, "Gesetzte Springer"),
+                    qualifiers: number($("workflow-qualifiers").value, "Qualifikationsplätze"),
+                    finalists: number($("workflow-finalists").value, "Finalplätze"),
+                    qualificationMax: number($("workflow-qualification-max").value, "Qualifikationsstartplätze") };
+                if ($("workflow-eligibility").checked) next.eligibilityBasis = eligibilityBasis(record);
+                else delete next.eligibilityBasis;
+                workflow.stages(workflowEvent(record), next);
+                await window.MSCAdmin.request("msc_manage_rule", {
+                    p_id: workflowVersion?.id || null, p_revision: workflowVersion?.revision || null,
+                    p_season: state().selectedSeason, p_scope: "event", p_target: record.id,
+                    p_data: { ...eventRule(record.id), workflow: next }, p_delete: false
+                });
+                workflowDirty = false; orderDraft = null; orderRenderKey = ""; renderLive();
+                show("live-message", "Wettkampfablauf gespeichert. Startlisten bitte überprüfen.");
+            } catch (error) { show("live-message", `Ablauf nicht gespeichert: ${error.message}`, true); }
+            finally { event.submitter.disabled = false; }
+        });
+        async function saveOrder(reset) {
+            const record = selectedEvent(activeEvent);
+            if (!record || !orderDraft) throw new Error("Bitte zuerst Wettbewerb und Durchgang auswählen.");
+            const plan = workflowPlan(record, orderDraft.stage);
+            if (plan.basis !== orderDraft.basis) throw new Error("Die Grundlage hat sich geändert. Bitte Durchgang neu auswählen und Startliste erneut prüfen.");
+            const ids = orderDraft.entries.filter((entry) => entry.selected).map((entry) => entry.id);
+            if (!reset && !ids.length) throw new Error("Bitte mindestens einen Athleten auswählen.");
+            const reason = orderDraft.reason.trim();
+            if (!reset && !reason) throw new Error("Bitte die manuelle Änderung der Startliste begründen.");
+            if (!reset && eventSettings(record).rankingMode === "knockout" && orderDraft.stage > 0) {
+                if (plan.blocked || ids.length !== plan.order.length || ids.some((id) => !plan.order.includes(id))) {
+                    throw new Error("Beim Mädzn-K.-o. müssen zuerst Qualifikation und Duelle entschieden werden; die qualifizierten Springer dürfen nur umgeordnet werden.");
+                }
+            }
+            const config = eventRule(record.id).workflow || {};
+            const orders = { ...config.orders };
+            if (reset) delete orders[String(orderDraft.stage)];
+            else orders[String(orderDraft.stage)] = { basis: plan.basis, order: ids, reason };
+            await window.MSCAdmin.request("msc_manage_rule", {
+                p_id: orderDraft.version?.id || null, p_revision: orderDraft.version?.revision || null,
+                p_season: state().selectedSeason, p_scope: "event", p_target: record.id,
+                p_data: { ...eventRule(record.id), workflow: { ...config, orders } }, p_delete: false
+            });
+            orderDraft = null; orderRenderKey = ""; renderLive();
+        }
+        for (const [id, reset] of [["workflow-order-save", false], ["workflow-order-reset", true]]) {
+            $(id).addEventListener("click", async (event) => {
+                event.target.disabled = true;
+                try { await saveOrder(reset); show("live-message", reset ? "Automatischer Startvorschlag wiederhergestellt." : "Startliste gespeichert."); }
+                catch (error) { show("live-message", `Startliste nicht gespeichert: ${error.message}`, true); }
+                finally { event.target.disabled = false; }
+            });
+        }
+        $("jump-round").addEventListener("change", (event) => {
+            if ((orderDraft?.dirty || dirtyJump) && !confirm("Ungespeicherte Startliste oder Sprungeingabe verwerfen?")) {
+                event.target.value = orderDraft ? String(orderDraft.stage) : ""; return;
+            }
+            const stage = event.target.value, mode = $("jump-mode").value;
+            orderDraft = null; orderRenderKey = "";
+            resetJump();
+            $("jump-round").value = stage; $("jump-mode").value = mode; renderLive();
+        });
+        $("workflow-finish").addEventListener("click", async (event) => {
+            event.target.disabled = true;
+            try {
+                if (dirtyJump || workflowDirty || orderDraft?.dirty) throw new Error("Bitte zuerst alle offenen Eingaben speichern oder verwerfen.");
+                const record = selectedEvent(activeEvent);
+                if (!record) throw new Error("Bitte einen Wettbewerb auswählen.");
+                await finalizeEvent(record, { ...eventRule(record.id), final: true }, snapshotRule("event", record.id));
+                renderLive(); show("live-message", "Ergebnis freigegeben. Für Korrekturen den Wettbewerb unter „Punkte & Regeln“ wieder öffnen.");
+            } catch (error) { show("live-message", `Ergebnis nicht freigegeben: ${error.message}`, true); }
+            finally { event.target.disabled = false; }
         });
         $("jump-mode").addEventListener("change", updateJumpFields);
         $("jump-form").addEventListener("input", () => { dirtyJump = true; updateJumpFields(); });
@@ -658,7 +966,8 @@ window.MSCLive = (() => {
             event.preventDefault(); event.submitter.disabled = true;
             try {
                 await saveRule("season", null, { ...rule("season")?.data, worldCup: table($("rules-worldcup").value, "Weltcup"),
-                    team: table($("rules-team").value, "Team"), superTeam: table($("rules-super").value, "Super-Team") });
+                    team: table($("rules-team").value, "Team"), superTeam: table($("rules-super").value, "Super-Team"),
+                    teamIndividual: table($("rules-team-individual").value, "Einzelpunkte bei Teamwettbewerben") });
             } catch (error) { show("rules-message", `Punktetabellen nicht gespeichert: ${error.message}`, true); }
             finally { event.submitter.disabled = false; }
         });
@@ -683,13 +992,23 @@ window.MSCLive = (() => {
                 if (data.multiplier < 0 || data.winnerBonus < 0) throw new Error("Multiplikator und Siegerbonus dürfen nicht negativ sein.");
                 const override = table($("rules-table").value, "Punktetabelle", true);
                 if (override.length) data.pointsTable = override; else delete data.pointsTable;
+                const individualOverride = table($("rules-team-individual-table").value, "Einzelpunkte bei Teamwettbewerben", true);
+                if (individualOverride.length) data.teamIndividualTable = individualOverride; else delete data.teamIndividualTable;
                 const hill = [$("rules-k").value, $("rules-base").value, $("rules-meter").value];
                 if (hill.some(Boolean) && !hill.every(Boolean)) throw new Error("Alle drei Schanzenwerte eingeben oder leer lassen.");
                 if (hill.every(Boolean)) {
                     data.hill = { kPoint: number(hill[0], "K-Punkt"), base: number(hill[1], "Basispunkte"), perMeter: number(hill[2], "Punkte pro Meter") };
                     if (data.hill.kPoint <= 0 || data.hill.perMeter <= 0) throw new Error("K-Punkt und Punkte pro Meter müssen positiv sein.");
                 } else delete data.hill;
-                await saveRule("event", selectedRuleEvent, data);
+                if (data.final && !eventRule(selectedRuleEvent).final) {
+                    await finalizeEvent(ruleEvent, data, ruleVersions.event);
+                    dirtyRuleForms.delete("event-rules-form");
+                    renderRules();
+                    show("rules-message", "Ergebnis nach Abschlussprüfung freigegeben.");
+                } else {
+                    if (!data.final) delete data.finalReview;
+                    await saveRule("event", selectedRuleEvent, data);
+                }
             } catch (error) { show("rules-message", `Wettbewerbsregeln nicht gespeichert: ${error.message}`, true); }
             finally { event.submitter.disabled = false; }
         });
@@ -698,9 +1017,10 @@ window.MSCLive = (() => {
             try {
                 if (!selectedRuleTour) throw new Error("Tour auswählen.");
                 const data = { ...tourRule(selectedRuleTour), individualMode: $("tour-individual-mode").value,
-                    teamMode: $("tour-team-mode").value, nominationMode: $("tour-nominations").value,
+                    nominationMode: $("tour-nominations").value,
                     teamOverall: $("tour-team-overall").checked, teamSeries: $("tour-team-series").checked,
                     bonusTable: table($("tour-bonus-table").value, "Serienbonus", true) };
+                delete data.teamMode;
                 const finalEvent = $("tour-momentum-event").value, finalPoints = $("tour-momentum-points").value;
                 if (requiredPair(finalEvent, finalPoints, "Finalbonus")) data.momentum = { event: finalEvent, points: number(finalPoints, "Finalbonus") };
                 else delete data.momentum;
