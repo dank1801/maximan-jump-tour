@@ -91,6 +91,8 @@ function renderTable() {
     if (current === "results" || current === "standings") {
         items.sort((a, b) => (a.data.classification || a.data.event).localeCompare(b.data.classification || b.data.event) ||
             Number(a.data.rank) - Number(b.data.rank));
+    } else if (current !== "nominations") {
+        items.sort((a, b) => a.data.name.localeCompare(b.data.name, "de", { numeric: true }));
     }
     if (!items.length) {
         const row = document.createElement("tr");
