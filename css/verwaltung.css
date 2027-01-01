@@ -9,3 +9,18 @@ summary { cursor: pointer; font-weight: bold; }
 .record-actions { display: flex; gap: 8px; }
 .field textarea { min-height: 90px; resize: vertical; }
 .hidden { display: none !important; }
+#live-workspace h3, #rules-workspace h3 { margin-top: 24px; }
+.live-stage { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 18px; align-items: start; }
+.live-stage .editor { margin: 12px 0; padding: 16px; border: 1px solid var(--portal-border); border-radius: 16px; background: var(--portal-surface-2); }
+.live-standings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; align-items: start; }
+.live-card { border: 1px solid var(--portal-border); border-radius: 16px; padding: 16px; margin: 12px 0; background: var(--portal-surface-2); }
+.live-primary { border-color: var(--portal-primary); }
+.live-card h3, .live-stage .editor h3 { margin-top: 0 !important; }
+.live-card h4 { margin: 0 0 10px; }
+.live-card table { width: 100%; }
+#rules-workspace form { margin-bottom: 30px; }
+#rules-workspace form > button { margin-top: 16px; }
+.portal-topbar-right select { max-width: 190px; }
+.nomination-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; }
+.nomination-grid label { display: flex; align-items: center; gap: 8px; }
+@media (max-width: 700px) { .portal-topbar { flex-wrap: wrap; } .portal-topbar-right { flex-wrap: wrap; } }

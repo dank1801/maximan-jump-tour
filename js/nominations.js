@@ -1,0 +1,87 @@
+"use strict";
+
+window.MSCNominations = (() => {
+    const $ = (id) => document.getElementById(id);
+    const selected = new Set();
+    let initialized = false;
+    let lastOptions = "";
+
+    function state() { return window.MSCAdmin.state(); }
+    function message(text, error = false) {
+        const node = $("bulk-message");
+        node.textContent = text;
+        node.className = text ? `notice ${error ? "error" : "ok"}` : "notice hidden";
+    }
+    function render() {
+        if (!initialized) return;
+        const data = state();
+        $("bulk-nominations").hidden = data.current !== "nominations" || !data.session || !data.online;
+        if (data.current !== "nominations") return;
+        const kind = $("bulk-kind").value === "tour" ? "tours" : "events";
+        const targets = data.records.filter((record) => record.kind === kind)
+            .sort((a, b) => a.data.name.localeCompare(b.data.name, "de", { numeric: true }));
+        const options = [["", "Bitte auswählen"], ...targets.map((record) => [record.id,
+            kind === "events" ? `${record.data.name} (${record.data.format})` : record.data.name])];
+        const select = $("bulk-target");
+        const previous = select.value;
+        if (JSON.stringify([...select.options].map((option) => [option.value, option.textContent])) !== JSON.stringify(options)) {
+            select.replaceChildren();
+            for (const [value, text] of options) {
+                const option = document.createElement("option"); option.value = value; option.textContent = text; select.appendChild(option);
+            }
+        }
+        select.value = options.some(([value]) => value === previous) ? previous : "";
+        const athletes = data.records.filter((record) => record.kind === "athletes").sort((a, b) => {
+            const aTeam = data.records.find((team) => team.id === a.data.team)?.data.name || "";
+            const bTeam = data.records.find((team) => team.id === b.data.team)?.data.name || "";
+            return aTeam.localeCompare(bTeam, "de") || a.data.name.localeCompare(b.data.name, "de");
+        });
+        const fingerprint = JSON.stringify(athletes.map((athlete) => [athlete.id, athlete.data.name, athlete.data.team,
+            data.records.find((team) => team.id === athlete.data.team)?.data.name]));
+        if (fingerprint !== lastOptions) {
+            const list = $("bulk-athletes"); list.replaceChildren();
+            for (const athlete of athletes) {
+                const label = document.createElement("label");
+                const checkbox = document.createElement("input"); checkbox.type = "checkbox"; checkbox.value = athlete.id;
+                checkbox.checked = selected.has(athlete.id);
+                checkbox.addEventListener("change", () => {
+                    if (checkbox.checked) selected.add(athlete.id); else selected.delete(athlete.id);
+                });
+                const team = data.records.find((record) => record.kind === "teams" && record.id === athlete.data.team);
+                const text = document.createElement("span"); text.textContent = team ? `${athlete.data.name} · ${team.data.name}` : athlete.data.name;
+                label.append(checkbox, text); list.appendChild(label);
+            }
+            if (!athletes.length) list.textContent = "In dieser Saison sind noch keine Athleten angelegt.";
+            lastOptions = fingerprint;
+        }
+    }
+    function reset() {
+        selected.clear(); lastOptions = "";
+        $("bulk-form").reset();
+        message("");
+    }
+    document.addEventListener("DOMContentLoaded", () => {
+        initialized = true;
+        $("bulk-kind").addEventListener("change", render);
+        $("bulk-clear").addEventListener("click", () => { selected.clear(); lastOptions = ""; render(); });
+        $("bulk-form").addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const button = event.submitter;
+            button.disabled = true;
+            try {
+                if (!selected.size) throw new Error("Bitte mindestens einen Athleten auswählen.");
+                if (!$("bulk-target").value) throw new Error("Bitte einen Wettbewerb oder eine Tour auswählen.");
+                const result = await window.MSCAdmin.request("msc_bulk_nominate", {
+                    p_season: state().selectedSeason, p_kind: $("bulk-kind").value,
+                    p_target: $("bulk-target").value, p_athletes: [...selected]
+                });
+                selected.clear(); lastOptions = ""; render();
+                message(`${result.created} neu gemeldet; ${result.existing} bereits vorhanden.`);
+            } catch (error) {
+                message(`Sammelmeldung nicht gespeichert: ${error.message}`, true);
+            } finally { button.disabled = false; }
+        });
+        render();
+    });
+    return { render, reset, dirty: () => selected.size > 0 };
+})();

@@ -16,14 +16,16 @@
                 <a href="msc/dashboard.html">MSC-Portal (Grundgerüst)</a>
                 <a href="#teams">Teams</a><a href="#athletes">Athleten</a>
                 <a href="#tours">Touren & Regeln</a><a href="#events">Wettbewerbe</a>
-                <a href="#nominations">Nominierungen</a><a href="#results">Ergebnisse</a>
+                <a href="#nominations">Nominierungen</a><a href="#live">Live-Wettkampf</a>
+                <a href="#scoring-rules">Punkte & Regeln</a><a href="#results">Ergebnisse (manuell)</a>
                 <a href="#standings">Ranglisten</a>
             </nav>
         </aside>
         <main class="portal-main">
             <header class="portal-topbar">
                 <div><span class="portal-kicker">Saisonverwaltung</span><div class="portal-topbar-title">Wettkämpfe & Live-Stände</div></div>
-                <div class="portal-topbar-right"><a href="msc/login.html" id="login-link">MSC-Anmeldung</a>
+                <div class="portal-topbar-right"><label for="season-select">Saison</label><select id="season-select" aria-label="Saison"></select>
+                    <a href="msc/login.html" id="login-link">MSC-Anmeldung</a>
                     <span id="auth-user" hidden></span><button class="btn-small" id="logout" type="button" hidden>Abmelden</button></div>
             </header>
             <div class="portal-content">
@@ -33,15 +35,37 @@
                 <div id="status" role="status" class="notice">Verbindung wird geprüft …</div>
                 <div id="message" role="alert" class="notice hidden"></div>
                 <p id="auth-note" class="notice">Öffentliche Leseansicht. Zur Bearbeitung mit einem freigeschalteten Konto anmelden.</p>
+                <details id="season-manager" class="panel" hidden>
+                    <summary>Neue Saison anlegen</summary>
+                    <form id="season-form" class="form-actions">
+                        <label for="season-id">Kennung (z. B. 2027/28)</label><input id="season-id" required maxlength="80">
+                        <label for="season-name">Anzeigename</label><input id="season-name" required maxlength="200">
+                        <button class="btn" type="submit">Saison anlegen</button>
+                    </form>
+                    <p>Neue Saisons beginnen leer; Daten anderer Saisons bleiben unverändert.</p>
+                </details>
                 <details class="panel">
                     <summary>Hinweise zum Regelwerk</summary>
-                    <p>Wertungen und Sonderregeln werden manuell erfasst, nicht automatisch berechnet. Teil D hat bei Serienregeln grundsätzlich Vorrang. Manager können auch Athleten sein; die Kennzeichnung „Kaderplatz“ ist unabhängig von der Managerrolle.</p>
+                    <p>Erfasste Sprünge werden nach den konfigurierten Punktetabellen ausgewertet; manuelle Altdaten bleiben davon getrennt. Teil D hat bei Serienregeln grundsätzlich Vorrang. Manager können auch Athleten sein; die Kennzeichnung „Kaderplatz“ ist unabhängig von der Managerrolle.</p>
                     <p>Für 2026/27 gilt nach Entscheidung des Veranstalters: PünkiGold hat HS 222. Für Pünki Power zählen die drei Serienwettbewerbe; der Durchschnitt umfasst Weite, Haltung und Kompensation. Aufgeteilte Punkte aus Team und Super-Team zählen zur Pünki-Seven-Einzelwertung.</p>
                     <p>Für MicroJump Mastery müssen Athleten in beiden Einzelwettbewerben und mit ihrem Team im Teamwettbewerb unter den besten zehn stehen. Im Teamwettbewerb zählt der Teamrang für die teilnehmenden Athleten.</p>
                 </details>
                 <section id="workspace" class="panel" aria-labelledby="section-title">
                     <div class="panel-header"><div><h3 id="section-title"></h3><p id="section-description"></p></div></div>
                     <div class="table-wrap"><table class="panel-table"><thead id="table-head"></thead><tbody id="table-body"></tbody></table></div>
+                    <div id="bulk-nominations" class="editor" hidden>
+                        <h3>Mehrere Athleten melden</h3>
+                        <p>Wettbewerb oder Tour auswählen, Athleten markieren und gemeinsam speichern. Bei der Mädzn-Tour werden die 30 gemeldeten Springer direkt aus der Tourmeldung für die Qualifikation übernommen.</p>
+                        <div id="bulk-message" role="status" class="notice hidden"></div>
+                        <form id="bulk-form">
+                            <div class="form-grid">
+                                <div class="field"><label for="bulk-kind">Melden für</label><select id="bulk-kind"><option value="event">Einzelner Wettbewerb</option><option value="tour">Ganze Tour</option></select></div>
+                                <div class="field"><label for="bulk-target">Wettbewerb oder Tour</label><select id="bulk-target" required></select></div>
+                            </div>
+                            <fieldset><legend>Athleten auswählen</legend><div id="bulk-athletes" class="nomination-grid"></div></fieldset>
+                            <div class="form-actions"><button class="btn" type="submit">Ausgewählte Athleten melden</button><button class="btn-secondary" type="button" id="bulk-clear">Auswahl aufheben</button></div>
+                        </form>
+                    </div>
                     <div id="editor" class="editor" hidden>
                         <h3 id="form-title">Eintrag anlegen</h3>
                         <form id="record-form"><div id="fields" class="form-grid"></div>
@@ -50,11 +74,109 @@
                         </form>
                     </div>
                 </section>
+                <section id="live-workspace" class="panel" hidden>
+                    <div class="panel-header"><div><h3>Live-Wettkampf</h3>
+                        <p>Ergebnisse werden aus den erfassten Sprüngen berechnet. Zwischenstände sind vorläufig.</p></div></div>
+                    <div class="field"><label for="live-event">Wettbewerb</label><select id="live-event"></select></div>
+                    <p id="live-nominations" role="status"></p>
+                    <div id="live-message" role="status" class="notice hidden"></div>
+                    <div class="live-stage">
+                    <div id="live-entry" class="editor" hidden>
+                        <h3>Sprung erfassen oder bearbeiten</h3>
+                        <form id="jump-form">
+                            <div class="form-grid">
+                                <div class="field"><label for="jump-athlete">Athlet</label><select id="jump-athlete" required></select></div>
+                                <div class="field" id="jump-team-field"><label for="jump-team">Team</label><select id="jump-team"></select></div>
+                                <div class="field"><label id="jump-round-label" for="jump-round">Durchgang</label><input id="jump-round" type="number" min="1" max="20" value="1" required></div>
+                                <div class="field"><label for="jump-mode">Eingabe</label><select id="jump-mode"><option value="manual">Fertige Sprungpunkte</option><option value="components">Weite, Haltung und Kompensation</option></select></div>
+                                <div class="field" id="jump-points-field"><label for="jump-points">Sprungpunkte</label><input id="jump-points" type="number" step="any"></div>
+                                <div class="field"><label for="jump-distance">Weite in Metern</label><input id="jump-distance" type="number" min="0" max="1000" step="any"></div>
+                                <div class="field" id="jump-marks-field"><label for="jump-marks">Fünf Haltungsnoten, durch Semikolon getrennt</label><input id="jump-marks" placeholder="18; 18,5; 19; 18; 18"></div>
+                                <div class="field" id="jump-wind-field"><label for="jump-wind">Windkompensation in Punkten</label><input id="jump-wind" type="number" step="any"></div>
+                                <div class="field" id="jump-gate-field"><label for="jump-gate">Gatekompensation in Punkten</label><input id="jump-gate" type="number" step="any"></div>
+                            </div>
+                            <p id="jump-preview" role="status"></p>
+                            <div class="form-actions"><button class="btn" type="submit">Sprung speichern</button>
+                                <button class="btn-secondary" type="button" id="jump-cancel">Abbrechen</button></div>
+                        </form>
+                    </div>
+                    <article class="live-card live-primary">
+                        <h3 id="live-ranking-title">Live-Ergebnis</h3><div id="live-ranking"></div>
+                        <div id="live-qualification"></div>
+                        <div id="live-duels"></div>
+                    </article>
+                    </div>
+                    <h3>Erfasste Sprünge</h3><div class="table-wrap"><table class="panel-table"><thead><tr><th>Athlet</th><th>Team</th><th>Durchgang</th><th>Weite</th><th>Punkte</th><th>Aktionen</th></tr></thead><tbody id="jump-list"></tbody></table></div>
+                    <div class="live-standings-grid">
+                        <article class="live-card"><h3>Theoretischer Weltcupstand</h3><div id="live-worldcup"></div><div id="live-decisions"></div></article>
+                        <article class="live-card"><h3>Theoretische Teamwertung</h3><div id="live-team"></div></article>
+                        <article class="live-card"><h3>Blockwertungen nach Wettbewerbspunkten</h3><div id="live-blocks"></div></article>
+                    </div>
+                    <h3>Tour- und Serienwertungen</h3><div id="live-tours"></div>
+                </section>
+                <section id="rules-workspace" class="panel" hidden>
+                    <div class="panel-header"><div><h3>Punkte & Regeln</h3>
+                        <p>Änderungen wirken auf die berechneten Wertungen dieser Saison. Fehlende Schanzenwerte werden nicht erfunden.</p></div></div>
+                    <div id="rules-message" role="status" class="notice hidden"></div>
+                    <div id="rules-editor" hidden>
+                        <h3>Punktetabellen der Saison</h3>
+                        <form id="season-rules-form">
+                            <div class="form-grid">
+                                <div class="field"><label for="rules-worldcup">Weltcup nach Rang</label><input id="rules-worldcup" placeholder="100; 80; 60"></div>
+                                <div class="field"><label for="rules-team">Team nach Rang</label><input id="rules-team" placeholder="400; 350; 300"></div>
+                                <div class="field"><label for="rules-super">Super-Team nach Rang</label><input id="rules-super" placeholder="200; 160; 120"></div>
+                            </div><button class="btn" type="submit">Punktetabellen speichern</button>
+                        </form>
+                        <h3>Wettbewerbsregeln</h3>
+                        <form id="event-rules-form">
+                            <div class="form-grid">
+                                <div class="field"><label for="rules-event">Wettbewerb</label><select id="rules-event" required></select></div>
+                                <div class="field"><label for="rules-multiplier">Punktemultiplikator</label><input id="rules-multiplier" type="number" min="0" step="any" required></div>
+                                <div class="field"><label for="rules-winner">Zusätzliche Punkte für Rang 1</label><input id="rules-winner" type="number" min="0" step="any" required></div>
+                                <div class="field"><label for="rules-block">Blockname (optional; gleich für alle Wettbewerbe des Blocks)</label><input id="rules-block" maxlength="200"></div>
+                                <div class="field" id="rules-result-type-field"><label for="rules-result-type">Ergebnisart für „Sonstiges“</label><select id="rules-result-type"><option value="Einzel">Einzelwertung</option><option value="Team">Teamwertung</option><option value="Super-Team">Super-Team-Wertung</option></select></div>
+                                <div class="field"><label for="rules-ranking-mode">Wettbewerbsmodus</label><select id="rules-ranking-mode"><option value="standard">Normale Punktesumme</option><option value="knockout">Mädzn-K.-o.: 30 Quali, Top 20, 10 Duelle</option></select></div>
+                                <div class="field"><label for="rules-finalissimo">Teil des Finalissimo?</label><select id="rules-finalissimo"><option value="">Noch nicht festgelegt</option><option value="yes">Ja</option><option value="no">Nein</option></select></div>
+                                <div class="field"><label for="rules-hill-type">Schanzentyp für Gleichstände</label><select id="rules-hill-type"><option value="">Noch nicht festgelegt</option><option value="normal">Normalschanze</option><option value="large">Großschanze</option><option value="flying">Flugschanze</option></select></div>
+                                <div class="field"><label for="rules-table">Eigene Punktetabelle (optional)</label><input id="rules-table" placeholder="Leer = Saisontabelle"></div>
+                                <div class="field"><label for="rules-k">K-Punkt in Metern</label><input id="rules-k" type="number" min="1" step="any"></div>
+                                <div class="field"><label for="rules-base">Punkte am K-Punkt</label><input id="rules-base" type="number" step="any"></div>
+                                <div class="field"><label for="rules-meter">Punkte pro Meter</label><input id="rules-meter" type="number" min="0.001" step="any"></div>
+                                <div class="field"><label><input id="rules-final" type="checkbox"> Ergebnis endgültig</label></div>
+                                <div class="field"><label><input id="rules-worldcup-count" type="checkbox"> Für Weltcup-Einzelwertung zählen</label></div>
+                                <div class="field"><label><input id="rules-team-count" type="checkbox"> Für Team-Gesamtwertung zählen</label></div>
+                            </div><button class="btn" type="submit">Wettbewerbsregeln speichern</button>
+                        </form>
+                        <h3>Tour- und Serienregeln</h3>
+                        <form id="tour-rules-form">
+                            <div class="form-grid">
+                                <div class="field"><label for="rules-tour">Tour oder Serie</label><select id="rules-tour" required></select></div>
+                                <div class="field"><label for="tour-individual-mode">Einzelwertung</label><select id="tour-individual-mode"><option value="rank">Punkte nach Platzierung</option><option value="jump">Sprungpunkte</option></select></div>
+                                <div class="field"><label for="tour-team-mode">Team- / Super-Team-Punkte</label><select id="tour-team-mode"><option value="none">Nicht auf Athleten verteilen</option><option value="split">Gleichmäßig auf Teilnehmer verteilen</option></select></div>
+                                <div class="field"><label for="tour-nominations">Tourmeldung</label><select id="tour-nominations"><option value="manual">Wettbewerbe einzeln bestätigen</option><option value="automatic">Automatisch für Einzelwettbewerbe melden</option></select></div>
+                                <div class="field"><label for="tour-bonus-table">Serienbonus nach Rang</label><input id="tour-bonus-table" placeholder="40; 32; 26"></div>
+                                <div class="field"><label for="tour-momentum-event">Finalbonus bei Wettbewerb</label><select id="tour-momentum-event"></select></div>
+                                <div class="field"><label for="tour-momentum-points">Finalbonus Punkte</label><input id="tour-momentum-points" type="number" min="0" step="any"></div>
+                                <div class="field"><label for="tour-mastery-rank">Mastery: maximaler Rang</label><input id="tour-mastery-rank" type="number" min="1" step="1"></div>
+                                <div class="field"><label for="tour-mastery-points">Mastery: Bonuspunkte</label><input id="tour-mastery-points" type="number" min="0" step="any"></div>
+                                <div class="field"><label for="tour-power-points">Power: Bonuspunkte</label><input id="tour-power-points" type="number" min="0" step="any"></div>
+                                <div class="field"><label><input id="tour-power-series" type="checkbox"> Power für Serienwertung</label></div>
+                                <div class="field"><label><input id="tour-power-worldcup" type="checkbox"> Power für Weltcup</label></div>
+                                <div class="field"><label><input id="tour-team-overall" type="checkbox"> Teamwettbewerbe zählen zur Team-Gesamtwertung</label></div>
+                                <div class="field"><label><input id="tour-team-series" type="checkbox"> Eigene Teamwertung dieser Serie führen</label></div>
+                            </div><button class="btn" type="submit">Serienregeln speichern</button>
+                        </form>
+                    </div>
+                    <p id="rules-public-note">Zum Bearbeiten der Regeln anmelden.</p>
+                </section>
             </div>
         </main>
     </div>
     <script src="js/supabase-config.js" defer></script>
     <script src="js/auth.js" defer></script>
+    <script src="js/scoring.js" defer></script>
     <script src="js/verwaltung.js" defer></script>
+    <script src="js/live.js" defer></script>
+    <script src="js/nominations.js" defer></script>
 </body>
 </html>

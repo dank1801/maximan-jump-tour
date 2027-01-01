@@ -133,6 +133,8 @@ test("the public administration restores login but reports a denied admin write"
         if (url.includes("grant_type=password")) return response(200, loginData);
         if (url.endsWith("/auth/v1/user")) return response(200, { email: "user@example.test" });
         if (url.includes("/rest/v1/tour_records")) return response(200, []);
+        if (url.includes("/rest/v1/msc_seasons")) return response(200, [{ id: "2026/27", name: "Saison 2026/27", revision: 1 }]);
+        if (url.includes("/rest/v1/msc_jumps") || url.includes("/rest/v1/msc_rules")) return response(200, []);
         if (url.includes("/rest/v1/rpc/")) return response(403, { message: "Admin access required" });
         if (url.includes("/auth/v1/logout")) return response(204);
         throw new Error(`Unexpected request: ${url}`);
@@ -143,6 +145,7 @@ test("the public administration restores login but reports a denied admin write"
     function element(tag = "div") {
         return {
             tagName: tag.toUpperCase(), value: "", children: [], handlers: {},
+            get options() { return this.children; },
             set id(value) { elements[value] = this; }, get id() { return ""; },
             addEventListener(name, fn) { this.handlers[name] = fn; },
             appendChild(child) { this.children.push(child); },
@@ -153,7 +156,8 @@ test("the public administration restores login but reports a denied admin write"
         };
     }
     const ids = ["status", "message", "section-title", "section-description", "table-head", "table-body",
-        "editor", "form-title", "fields", "login-link", "auth-user", "logout", "auth-note", "cancel", "record-form"];
+        "editor", "form-title", "fields", "login-link", "auth-user", "logout", "auth-note", "cancel", "record-form",
+        "season-select", "season-manager", "season-form", "workspace", "live-workspace", "rules-workspace"];
     ids.forEach((id) => { elements[id] = element(); });
     p.context.document = {
         getElementById: (id) => elements[id],
@@ -177,4 +181,87 @@ test("the public administration restores login but reports a denied admin write"
     assert.equal(elements["login-link"].hidden, false);
     assert.equal(elements.editor.hidden, true);
     assert.equal(p.auth.getSession(), null);
+});
+
+test("nominations distinguish an individual competition from a tour and suggest the athlete's team", async () => {
+    const p = page(storage(), async () => response(200, []));
+    const elements = {};
+    function element(tag = "div") {
+        return {
+            tagName: tag.toUpperCase(), value: "", children: [], handlers: {},
+            get options() { return this.children; },
+            set id(value) { elements[value] = this; }, get id() { return ""; },
+            addEventListener(name, fn) { this.handlers[name] = fn; },
+            appendChild(child) { this.children.push(child); },
+            append(...children) { this.children.push(...children); },
+            replaceChildren(...children) { this.children = children; },
+            classList: { toggle() {} }
+        };
+    }
+    const ids = ["status", "message", "section-title", "section-description", "table-head", "table-body",
+        "editor", "form-title", "fields", "login-link", "auth-user", "logout", "auth-note", "cancel", "record-form",
+        "season-select", "season-manager", "season-form", "workspace", "live-workspace", "rules-workspace"];
+    ids.forEach((id) => { elements[id] = element(); });
+    p.context.document = { getElementById: (id) => elements[id], createElement: element, querySelectorAll: () => [] };
+    p.context.location = { hash: "#nominations" };
+    p.context.setInterval = () => {};
+    p.window.addEventListener = () => {};
+    vm.runInContext(administrationSource, p.context);
+    await new Promise((resolve) => setImmediate(resolve));
+    vm.runInContext(`records = [
+        {id:"team1",kind:"teams",data:{name:"Team A"}},
+        {id:"athlete1",kind:"athletes",data:{name:"Springer A",team:"team1"}},
+        {id:"event1",kind:"events",data:{name:"Weltcup",format:"Einzel"}},
+        {id:"tour1",kind:"tours",data:{name:"Tour"}}
+    ]; buildForm();`, p.context);
+    const target = elements["field-target"];
+    target.value = "event";
+    target.handlers.change();
+    assert.equal(elements["wrapper-event"].hidden, false);
+    assert.equal(elements["wrapper-tour"].hidden, true);
+    assert.equal(elements["field-event"].required, true);
+    assert.equal(elements["field-tour"].disabled, true);
+    assert.match(elements["field-event"].children[1].textContent, /Weltcup \(Einzel\)/);
+    elements["field-athlete"].value = "athlete1";
+    elements["field-athlete"].handlers.change();
+    assert.equal(elements["field-team"].value, "team1");
+    target.value = "tour";
+    target.handlers.change();
+    assert.equal(elements["wrapper-event"].hidden, true);
+    assert.equal(elements["field-event"].disabled, true);
+    assert.equal(elements["wrapper-tour"].hidden, false);
+    assert.equal(elements["field-tour"].required, true);
+});
+
+test("successful refresh in the live section does not try to build a record editor", async () => {
+    const fetch = async (url) => {
+        if (url.includes("/msc_seasons")) return response(200, [{ id: "2026/27", name: "2026/27", revision: 1 }]);
+        if (url.includes("/tour_records") || url.includes("/msc_jumps") || url.includes("/msc_rules")) return response(200, []);
+        throw new Error(`Unexpected request: ${url}`);
+    };
+    const p = page(storage(), fetch);
+    const elements = {};
+    function element(tag = "div") {
+        return {
+            tagName: tag.toUpperCase(), value: "", children: [], handlers: {},
+            get options() { return this.children; },
+            set id(value) { elements[value] = this; },
+            addEventListener(name, fn) { this.handlers[name] = fn; },
+            appendChild(child) { this.children.push(child); },
+            append(...children) { this.children.push(...children); },
+            replaceChildren(...children) { this.children = children; },
+            classList: { toggle() {} }
+        };
+    }
+    for (const id of ["status", "message", "section-title", "section-description", "table-head", "table-body",
+        "editor", "form-title", "fields", "login-link", "auth-user", "logout", "auth-note", "cancel", "record-form",
+        "season-select", "season-manager", "season-form", "workspace", "live-workspace", "rules-workspace"]) elements[id] = element();
+    p.context.document = { getElementById: (id) => elements[id], createElement: element, querySelectorAll: () => [] };
+    p.context.location = { hash: "#live" };
+    p.context.setInterval = () => {};
+    p.window.addEventListener = () => {};
+    vm.runInContext(administrationSource, p.context);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.match(elements.status.textContent, /Zentraler Speicher verbunden/);
+    assert.equal(p.window.MSCAdmin.state().online, true);
 });
