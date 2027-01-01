@@ -1,0 +1,13 @@
+.notice { padding: 14px; margin-bottom: 16px; border: 1px solid var(--portal-border); border-radius: 12px; }
+.notice.error { border-color: var(--portal-danger); color: #ffd2d2; }
+.notice.ok { border-color: var(--portal-success); }
+summary { cursor: pointer; font-weight: bold; }
+.panel p { color: var(--portal-muted); line-height: 1.5; }
+.table-wrap { overflow-x: auto; }
+.editor { margin-top: 25px; border-top: 1px solid var(--portal-border); padding-top: 12px; }
+.editor .form-actions { margin-top: 18px; }
+.record-actions { display: flex; gap: 8px; }
+.field textarea { min-height: 90px; resize: vertical; }
+#auth-form { align-items: center; }
+#auth-form input { max-width: 280px; }
+.hidden { display: none !important; }

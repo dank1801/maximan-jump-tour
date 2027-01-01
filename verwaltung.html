@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Wettkampfverwaltung – Maximan Jump Tour</title>
+    <link rel="stylesheet" href="msc/portal.css">
+    <link rel="stylesheet" href="css/verwaltung.css">
+</head>
+<body>
+    <div class="portal-shell">
+        <aside class="portal-sidebar">
+            <div class="portal-brand"><h1>Maximan Jump Tour</h1><p>Wettkampfverwaltung</p></div>
+            <nav class="portal-nav" aria-label="Bereiche">
+                <a href="index.html">Zur Website</a>
+                <a href="#teams">Teams</a><a href="#athletes">Athleten</a>
+                <a href="#tours">Touren & Regeln</a><a href="#events">Wettbewerbe</a>
+                <a href="#nominations">Nominierungen</a><a href="#results">Ergebnisse</a>
+                <a href="#standings">Ranglisten</a>
+            </nav>
+        </aside>
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div><span class="portal-kicker">Saisonverwaltung</span><div class="portal-topbar-title">Wettkämpfe & Live-Stände</div></div>
+                <a href="index.html">Website</a>
+            </header>
+            <div class="portal-content">
+                <div class="page-hero"><div><h2>Deine Tour, deine Regeln</h2>
+                    <p>Wettbewerbe, Teams und manuell eingetragene Stände gemeinsam verwalten. Änderungen werden bei aktiver Serververbindung automatisch aktualisiert.</p>
+                </div></div>
+                <div id="status" role="status" class="notice">Verbindung wird geprüft …</div>
+                <div id="message" role="alert" class="notice hidden"></div>
+                <details class="panel">
+                    <summary>Bearbeitung freischalten</summary>
+                    <p>Nur freigeschaltete Admin-Konten dürfen Änderungen speichern. Ohne Anmeldung ist die Ansicht öffentlich und nur lesbar.</p>
+                    <form id="auth-form" class="form-actions"><label for="email">E-Mail</label>
+                        <input id="email" type="email" autocomplete="username" required>
+                        <label for="password">Passwort</label>
+                        <input id="password" type="password" autocomplete="current-password" required>
+                        <button class="btn" type="submit">Anmelden</button>
+                        <button class="btn-secondary" type="button" id="logout">Abmelden</button>
+                    </form>
+                </details>
+                <details class="panel">
+                    <summary>Hinweise zum Regelwerk</summary>
+                    <p>Wertungen und Sonderregeln werden manuell erfasst, nicht automatisch berechnet. Teil D hat bei Serienregeln grundsätzlich Vorrang. Manager können auch Athleten sein; die Kennzeichnung „Kaderplatz“ ist unabhängig von der Managerrolle.</p>
+                    <p>Ungeklärt bleiben insbesondere PünkiGold HS 222/250, die sieben bzw. drei Leistungen für Pünki Power, das Ziel der Pünki-Team-Punkte und die MicroJump-Mastery bei einem Teamwettbewerb. Entscheidungen können in den jeweiligen Regeltexten dokumentiert werden.</p>
+                </details>
+                <section id="workspace" class="panel" aria-labelledby="section-title">
+                    <div class="panel-header"><div><h3 id="section-title"></h3><p id="section-description"></p></div></div>
+                    <div class="table-wrap"><table class="panel-table"><thead id="table-head"></thead><tbody id="table-body"></tbody></table></div>
+                    <div id="editor" class="editor">
+                        <h3 id="form-title">Eintrag anlegen</h3>
+                        <form id="record-form"><div id="fields" class="form-grid"></div>
+                            <div class="form-actions"><button class="btn" type="submit">Speichern</button>
+                                <button class="btn-secondary" type="button" id="cancel">Abbrechen</button></div>
+                        </form>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+    <script src="js/supabase-config.js" defer></script>
+    <script src="js/verwaltung.js" defer></script>
+</body>
+</html>

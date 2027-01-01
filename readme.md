@@ -4,6 +4,21 @@ Eine spektakuläre, professionelle und vollständige Website für die legendäre
 
 WICHTIG: DIE MAXIMAN JUMP TOUR IST REIN FIKTIV!
 
+## Wettkampfverwaltung und gemeinsame Live-Stände
+
+Unter `verwaltung.html` gibt es eine öffentliche Leseansicht und nach Admin-Anmeldung die Pflege von Teams, Athleten, Touren, Wettbewerben, Nominierungen, Ergebnissen und Ranglisten. Ranglisten und Ergebnisse werden **manuell** gepflegt, nicht automatisch aus Sonderregeln berechnet. Regeltexte und ungeklärte Entscheidungen können bei Touren und Wettbewerben hinterlegt werden. Eine Managerrolle zählt nicht automatisch als Kaderplatz.
+
+Die Verwaltung benötigt ein eingerichtetes Supabase-Projekt; GitHub Pages allein bietet keinen zentralen Speicher. Ohne Konfiguration zeigt die Seite eine Fehlermeldung statt lokaler Schein-Live-Daten. Bei bestehender Verbindung werden öffentliche Daten alle drei Sekunden neu abgerufen. Gleichzeitige Änderungen am selben Eintrag werden anhand seiner Revision abgewiesen; der Bearbeiter muss den Eintrag dann neu laden und seine Änderung erneut vornehmen. Bestehende Website-Inhalte und die historische Wertung bleiben unverändert.
+
+### Einrichtung durch den Projektbetreiber
+
+1. Ein eigenes Supabase-Projekt verwenden und `supabase/schema.sql` im SQL-Editor ausführen. Die SQL-Datei richtet eine öffentliche Lesetabelle und eine für freigeschaltete Admins geschützte Schreibfunktion ein. Andere bereits im Projekt vorhandene Daten bleiben unangetastet.
+2. In Supabase Auth ein E-Mail-/Passwortkonto anlegen. Im SQL-Editor mit dessen Auth-Benutzer-ID den Zugriff freischalten: `insert into app_private.admins (user_id) values ('BENUTZER-UUID');`. Weitere Bearbeiter entsprechend hinzufügen oder durch Löschen ihrer Zeile die Freigabe entziehen. Nur angemeldete, hier freigeschaltete Benutzer dürfen schreiben.
+3. In `js/supabase-config.js` die Projekt-URL und den **öffentlichen Publishable-/Anon-Key** eintragen und die Website auf GitHub Pages veröffentlichen. Niemals den Secret-/Service-Role-Key, Passwörter oder andere Geheimnisse in das Repository aufnehmen. Die Anmeldung und ihre Sitzung bleiben nur im geöffneten Tab-Speicher; beim Schließen oder Neuladen ist eine erneute Anmeldung nötig.
+4. Die veröffentlichte Seite über HTTPS öffnen und mit zwei Geräten prüfen. Das Supabase-Projekt muss erreichbar bleiben; Kosten, Sicherungen und Zugriffsverwaltung liegen beim Betreiber.
+
+Alle Einträge dieser Verwaltung sind öffentlich lesbar, einschließlich Regel- und Notizfeldern. **Keine personenbezogenen Geheimnisse, medizinischen Informationen oder Passwörter dort eintragen.** Die ältere MSC-Portal-Anmeldung ist nur ein statischer Platzhalter und bietet keinen Zugriffsschutz; sie schützt auch die neue Verwaltung nicht. Für die neue Verwaltung gilt ausschließlich Supabase Auth und die Admin-Freigabe in der Datenbank.
+
 ## 📋 Features
 
 ### ✨ Sezioni Principali
