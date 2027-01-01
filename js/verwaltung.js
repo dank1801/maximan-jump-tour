@@ -45,13 +45,15 @@ let seasons = [];
 let selectedSeason = "2026/27";
 let liveJumps = [];
 let scoringRules = [];
-let current = "teams";
+let current = "overview";
 let editing = null;
 let dirty = false;
 let session = null;
 let online = false;
 let loading = false;
 let refreshWaiters = [];
+let tableFingerprint = "";
+const openRuleDetails = new Set();
 const auth = window.MSCAuth;
 const { baseUrl, configured, headers, responseJson } = auth;
 
@@ -79,32 +81,60 @@ function cell(row, value, heading = false) {
 function renderTable() {
     const schema = schemas[current];
     if (!schema) return;
+    const query = $("table-search").value.trim().toLocaleLowerCase("de");
+    const fingerprint = JSON.stringify([current, query, records, Boolean(session), online]);
+    if (fingerprint === tableFingerprint) return;
+    tableFingerprint = fingerprint;
     $("section-title").textContent = schema.title;
     $("section-description").textContent = schema.description;
     const head = document.createElement("tr");
     schema.fields.forEach(([, label]) => cell(head, label, true));
-    cell(head, "Aktionen", true);
+    if (session) cell(head, "Aktionen", true);
     $("table-head").replaceChildren(head);
     const body = $("table-body");
     body.replaceChildren();
-    const items = records.filter((r) => r.kind === current);
+    const allItems = records.filter((r) => r.kind === current);
+    const items = allItems.filter((item) => schema.fields.some(([field]) =>
+        String(display(field, item.data[field])).toLocaleLowerCase("de").includes(query)));
     if (current === "results" || current === "standings") {
         items.sort((a, b) => (a.data.classification || a.data.event).localeCompare(b.data.classification || b.data.event) ||
             Number(a.data.rank) - Number(b.data.rank));
     } else if (current !== "nominations") {
         items.sort((a, b) => a.data.name.localeCompare(b.data.name, "de", { numeric: true }));
     }
+    $("table-count").textContent = query ? `${items.length} von ${allItems.length} Einträgen` : `${items.length} Einträge`;
     if (!items.length) {
         const row = document.createElement("tr");
         const empty = document.createElement("td");
-        empty.colSpan = schema.fields.length + 1;
-        empty.textContent = online ? "Noch keine Einträge vorhanden." : "Keine Verbindung zum Speicher.";
+        empty.colSpan = schema.fields.length + (session ? 1 : 0);
+        empty.textContent = !online ? "Keine Verbindung zum Speicher." : query ? "Keine passenden Einträge gefunden." : "Noch keine Einträge vorhanden.";
         row.appendChild(empty);
         body.appendChild(row);
     }
     for (const item of items) {
         const row = document.createElement("tr");
-        schema.fields.forEach(([field]) => cell(row, display(field, item.data[field])));
+        schema.fields.forEach(([field]) => {
+            const value = display(field, item.data[field]);
+            if (field !== "rules" || value.length < 100) return cell(row, value);
+            const column = document.createElement("td");
+            const details = document.createElement("details");
+            details.open = openRuleDetails.has(item.id);
+            details.addEventListener("toggle", () => {
+                if (details.open) openRuleDetails.add(item.id);
+                else openRuleDetails.delete(item.id);
+            });
+            const summary = document.createElement("summary");
+            summary.textContent = "Regeln anzeigen";
+            const text = document.createElement("p");
+            text.textContent = value;
+            details.append(summary, text);
+            column.appendChild(details);
+            row.appendChild(column);
+        });
+        if (!session) {
+            body.appendChild(row);
+            continue;
+        }
         const actions = document.createElement("td");
         const buttons = document.createElement("div");
         buttons.className = "record-actions";
@@ -189,13 +219,22 @@ function buildForm(item = null) {
         });
         updateTarget();
     }
-    if (item) $("editor").scrollIntoView({ behavior: "smooth" });
+    if (item) {
+        $("editor").open = true;
+        $("editor").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
 }
 
 function changeSection() {
     const requested = location.hash.slice(1);
-    current = schemas[requested] || ["live", "scoring-rules"].includes(requested) ? requested : "teams";
+    current = schemas[requested] || ["overview", "live", "scoring-rules"].includes(requested) ? requested : "overview";
+    $("page-title").textContent = current === "overview" ? "Deine Saison im Blick" :
+        current === "live" ? "Live-Wettkampf" : current === "scoring-rules" ? "Punkte & Regeln" : schemas[current].title;
+    $("page-description").textContent = current === "overview"
+        ? "Plane deine Wettbewerbe, nominiere Athleten und verfolge jeden Sprung live."
+        : "Alle Angaben beziehen sich auf die oben ausgewählte Saison.";
     document.querySelectorAll(".portal-nav a").forEach((a) => a.classList.toggle("active", a.getAttribute("href") === `#${current}`));
+    $("overview-workspace").hidden = current !== "overview";
     $("workspace").hidden = !schemas[current];
     $("live-workspace").hidden = current !== "live";
     $("rules-workspace").hidden = current !== "scoring-rules";
@@ -204,6 +243,7 @@ function changeSection() {
         return;
     }
     renderTable();
+    renderOverview();
     buildForm();
     window.MSCNominations?.render();
 }
@@ -265,6 +305,7 @@ async function refresh() {
         $("status").textContent = "Zentraler Speicher verbunden · automatische Aktualisierung alle 3 Sekunden";
         $("status").className = "notice ok";
         renderTable();
+        renderOverview();
         window.MSCLive?.render();
         window.MSCNominations?.render();
         const nextOptions = JSON.stringify(records.filter((r) => ["teams", "athletes", "tours", "events"].includes(r.kind)).map((r) => [r.id, r.kind, r.data.name]));
@@ -340,6 +381,12 @@ function renderSeasons() {
     select.value = seasons.some((season) => season.id === selectedSeason) ? selectedSeason : previous;
 }
 
+function renderOverview() {
+    for (const kind of ["events", "tours", "athletes", "teams"]) {
+        $(`overview-${kind}`).textContent = online ? records.filter((record) => record.kind === kind).length : "–";
+    }
+}
+
 $("season-select").addEventListener("change", async (event) => {
     if ((dirty || window.MSCLive?.dirty() || window.MSCNominations?.dirty()) && !confirm("Ungespeicherte Eingaben verwerfen und Saison wechseln?")) {
         event.target.value = selectedSeason;
@@ -353,6 +400,8 @@ $("season-select").addEventListener("change", async (event) => {
     scoringRules = [];
     window.MSCLive?.reset();
     window.MSCNominations?.reset();
+    $("table-search").value = "";
+    $("editor").open = false;
     changeSection();
     await refresh();
 });
@@ -409,7 +458,8 @@ $("logout").addEventListener("click", async () => {
         message(error.message, true);
     }
 });
-$("cancel").addEventListener("click", () => { buildForm(); message(""); });
+$("table-search").addEventListener("input", renderTable);
+$("cancel").addEventListener("click", () => { buildForm(); $("editor").open = false; message(""); });
 $("record-form").addEventListener("input", () => { dirty = true; });
 $("record-form").addEventListener("change", () => { dirty = true; });
 $("record-form").addEventListener("submit", async (event) => {
@@ -424,6 +474,7 @@ $("record-form").addEventListener("submit", async (event) => {
     try {
         await write("POST", { kind: current, ...(editing || {}), data });
         buildForm();
+        $("editor").open = false;
         message("Gespeichert.");
     } catch (error) {
         message(`Nicht gespeichert: ${error.message}`, true);
@@ -448,6 +499,8 @@ window.addEventListener("hashchange", () => {
         return;
     }
     dirty = false;
+    $("table-search").value = "";
+    $("editor").open = false;
     window.MSCLive?.reset();
     window.MSCNominations?.reset();
     changeSection();

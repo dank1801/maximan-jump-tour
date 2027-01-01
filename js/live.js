@@ -469,6 +469,8 @@ window.MSCLive = (() => {
     function renderLive() {
         fillSelect("live-event", eventRows(), activeEvent, "Wettbewerb auswählen");
         activeEvent = $("live-event").value;
+        $("live-content").hidden = !activeEvent;
+        $("live-login-hint").hidden = Boolean(state().session);
         const nominations = scoring.nominationsForEvent(state().records, state().scoringRules, activeEvent);
         $("live-nominations").textContent = activeEvent
             ? `${nominations.length} gemeldete Athleten (★); direkte Wettbewerbsmeldungen und automatische Tourmeldungen werden berücksichtigt.`
@@ -479,6 +481,7 @@ window.MSCLive = (() => {
         updateJumpFields();
         renderJumps();
         displayScores();
+        if (!activeEvent) show("live-message", "");
     }
     let ruleVersions = { season: null, event: null, tour: null };
     function snapshotRule(scope, target = null) {
@@ -623,7 +626,13 @@ window.MSCLive = (() => {
                     p_athlete: $("jump-athlete").value, p_team: $("jump-team").value || null,
                     p_round: number($("jump-round").value, "Durchgang"), p_data: data, p_delete: false
                 });
-                resetJump(); renderLive();
+                const round = $("jump-round").value;
+                const mode = $("jump-mode").value;
+                resetJump();
+                $("jump-round").value = round;
+                $("jump-mode").value = mode;
+                renderLive();
+                show("live-message", "Sprung gespeichert. Der nächste Athlet kann eingetragen werden.");
             } catch (error) {
                 show("live-message", `Sprung nicht gespeichert: ${error.message}`, true);
             } finally { button.disabled = false; }

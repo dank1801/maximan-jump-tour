@@ -15,6 +15,7 @@ window.MSCNominations = (() => {
     function render() {
         if (!initialized) return;
         const data = state();
+        $("bulk-count").textContent = `${selected.size} ${selected.size === 1 ? "Athlet ausgewählt" : "Athleten ausgewählt"}`;
         $("bulk-nominations").hidden = data.current !== "nominations" || !data.session || !data.online;
         if (data.current !== "nominations") return;
         const kind = $("bulk-kind").value === "tour" ? "tours" : "events";
@@ -46,6 +47,7 @@ window.MSCNominations = (() => {
                 checkbox.checked = selected.has(athlete.id);
                 checkbox.addEventListener("change", () => {
                     if (checkbox.checked) selected.add(athlete.id); else selected.delete(athlete.id);
+                    $("bulk-count").textContent = `${selected.size} ${selected.size === 1 ? "Athlet ausgewählt" : "Athleten ausgewählt"}`;
                 });
                 const team = data.records.find((record) => record.kind === "teams" && record.id === athlete.data.team);
                 const text = document.createElement("span"); text.textContent = team ? `${athlete.data.name} · ${team.data.name}` : athlete.data.name;
@@ -58,6 +60,7 @@ window.MSCNominations = (() => {
     function reset() {
         selected.clear(); lastOptions = "";
         $("bulk-form").reset();
+        $("bulk-count").textContent = "0 Athleten ausgewählt";
         message("");
     }
     document.addEventListener("DOMContentLoaded", () => {

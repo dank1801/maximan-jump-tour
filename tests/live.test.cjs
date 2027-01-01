@@ -62,6 +62,34 @@ function descendants(node, predicate) {
     return node.children.flatMap((child) => [child, ...descendants(child, predicate)]).filter(predicate);
 }
 
+test("saving a jump keeps the input mode and round for the next athlete", async () => {
+    const state = {
+        current: "live", selectedSeason: "s", online: true, session: { email: "admin" },
+        records: [
+            { id: "e", kind: "events", data: { name: "Einzel", format: "Einzel" } },
+            { id: "a", kind: "athletes", data: { name: "Anna" } }
+        ],
+        scoringRules: [{ id: "s", scope: "season", target_id: null,
+            data: { worldCup: [100], team: [400], superTeam: [200] } }],
+        liveJumps: []
+    };
+    const page = livePage(state);
+    const get = (id) => page.elements.get(id);
+    get("jump-form").reset = () => { get("jump-round").value = "1"; get("jump-mode").value = "manual"; };
+    get("live-event").value = "e";
+    await get("live-event").fire("change");
+    get("jump-athlete").value = "a";
+    get("jump-round").value = "2";
+    get("jump-mode").value = "manual";
+    get("jump-points").value = "120";
+    await get("jump-form").fire("submit", { submitter: { disabled: false } });
+    assert.equal(page.calls[0].method, "msc_manage_jump");
+    assert.equal(page.calls[0].payload.p_round, 2);
+    assert.equal(get("jump-round").value, "2");
+    assert.equal(get("jump-mode").value, "manual");
+    assert.match(get("live-message").textContent, /Sprung gespeichert/);
+});
+
 test("a knockout duel decision survives refresh and uses the 30-athlete qualification seeding", async () => {
     const state = {
         current: "live", selectedSeason: "s", online: true, session: { email: "admin" },
@@ -82,8 +110,11 @@ test("a knockout duel decision survives refresh and uses the 30-athlete qualific
     }
     const page = livePage(state);
     const event = page.elements.get("live-event");
+    assert.equal(page.elements.get("live-content").hidden, true);
     event.value = "e";
     await event.fire("change");
+    assert.equal(page.elements.get("live-content").hidden, false);
+    assert.equal(page.elements.get("live-login-hint").hidden, true);
     let node = page.elements.get("live-duels");
     let select = descendants(node, (item) => item.tagName === "SELECT")[0];
     select.value = "a10";

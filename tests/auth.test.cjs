@@ -157,14 +157,16 @@ test("the public administration restores login but reports a denied admin write"
     }
     const ids = ["status", "message", "section-title", "section-description", "table-head", "table-body",
         "editor", "form-title", "fields", "login-link", "auth-user", "logout", "auth-note", "cancel", "record-form",
-        "season-select", "season-manager", "season-form", "workspace", "live-workspace", "rules-workspace"];
+        "season-select", "season-manager", "season-form", "workspace", "live-workspace", "rules-workspace",
+        "overview-workspace", "page-title", "page-description", "overview-events", "overview-tours", "overview-teams",
+        "overview-athletes", "table-search", "table-count"];
     ids.forEach((id) => { elements[id] = element(); });
     p.context.document = {
         getElementById: (id) => elements[id],
         createElement: element,
         querySelectorAll: () => []
     };
-    p.context.location = { hash: "" };
+    p.context.location = { hash: "#teams" };
     p.context.setInterval = () => {};
     p.window.addEventListener = () => {};
     vm.runInContext(administrationSource, p.context);
@@ -200,7 +202,9 @@ test("nominations distinguish an individual competition from a tour and suggest 
     }
     const ids = ["status", "message", "section-title", "section-description", "table-head", "table-body",
         "editor", "form-title", "fields", "login-link", "auth-user", "logout", "auth-note", "cancel", "record-form",
-        "season-select", "season-manager", "season-form", "workspace", "live-workspace", "rules-workspace"];
+        "season-select", "season-manager", "season-form", "workspace", "live-workspace", "rules-workspace",
+        "overview-workspace", "page-title", "page-description", "overview-events", "overview-tours", "overview-teams",
+        "overview-athletes", "table-search", "table-count"];
     ids.forEach((id) => { elements[id] = element(); });
     p.context.document = { getElementById: (id) => elements[id], createElement: element, querySelectorAll: () => [] };
     p.context.location = { hash: "#nominations" };
@@ -231,6 +235,24 @@ test("nominations distinguish an individual competition from a tour and suggest 
     assert.equal(elements["field-event"].disabled, true);
     assert.equal(elements["wrapper-tour"].hidden, false);
     assert.equal(elements["field-tour"].required, true);
+    vm.runInContext(`current = "events"; records.push(
+        {id:"event2",kind:"events",data:{name:"Pünki Seven",format:"Team",rules:"A".repeat(120)}}
+    ); renderTable();`, p.context);
+    elements["table-search"].value = "pünki";
+    elements["table-search"].handlers.input();
+    assert.equal(elements["table-count"].textContent, "1 von 2 Einträgen");
+    assert.equal(elements["table-body"].children.length, 1);
+    assert.equal(elements["table-body"].children[0].children[0].textContent, "Pünki Seven");
+    assert.equal(elements["table-body"].children[0].children[5].children[0].tagName, "DETAILS");
+    assert.equal(elements["table-body"].children[0].children.length, 6);
+    const row = elements["table-body"].children[0];
+    vm.runInContext("renderTable()", p.context);
+    assert.equal(elements["table-body"].children[0], row);
+    const details = row.children[5].children[0];
+    details.open = true;
+    details.handlers.toggle();
+    vm.runInContext('records[0].data.name = "Anderes Team"; renderTable()', p.context);
+    assert.equal(elements["table-body"].children[0].children[5].children[0].open, true);
 });
 
 test("successful refresh in the live section does not try to build a record editor", async () => {
@@ -255,7 +277,9 @@ test("successful refresh in the live section does not try to build a record edit
     }
     for (const id of ["status", "message", "section-title", "section-description", "table-head", "table-body",
         "editor", "form-title", "fields", "login-link", "auth-user", "logout", "auth-note", "cancel", "record-form",
-        "season-select", "season-manager", "season-form", "workspace", "live-workspace", "rules-workspace"]) elements[id] = element();
+        "season-select", "season-manager", "season-form", "workspace", "live-workspace", "rules-workspace",
+        "overview-workspace", "page-title", "page-description", "overview-events", "overview-tours", "overview-teams",
+        "overview-athletes", "table-search", "table-count"]) elements[id] = element();
     p.context.document = { getElementById: (id) => elements[id], createElement: element, querySelectorAll: () => [] };
     p.context.location = { hash: "#live" };
     p.context.setInterval = () => {};

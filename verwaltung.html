@@ -5,20 +5,25 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Wettkampfverwaltung – Maximan Jump Tour</title>
     <link rel="stylesheet" href="msc/portal.css">
-    <link rel="stylesheet" href="css/verwaltung.css?v=2">
+    <link rel="stylesheet" href="css/verwaltung.css?v=4">
 </head>
 <body>
     <div class="portal-shell">
         <aside class="portal-sidebar">
             <div class="portal-brand"><h1>Maximan Jump Tour</h1><p>Wettkampfverwaltung</p></div>
             <nav class="portal-nav" aria-label="Bereiche">
-                <a href="index.html">Zur Website</a>
-                <a href="msc/dashboard.html">MSC-Portal (Grundgerüst)</a>
+                <span class="nav-label">Start</span>
+                <a href="#overview">Übersicht</a>
+                <a href="#live">Live-Wettkampf</a>
+                <a href="#nominations">Nominierungen</a>
+                <span class="nav-label">Saison verwalten</span>
+                <a href="#events">Wettbewerbe</a><a href="#tours">Touren</a>
                 <a href="#teams">Teams</a><a href="#athletes">Athleten</a>
-                <a href="#tours">Touren & Regeln</a><a href="#events">Wettbewerbe</a>
-                <a href="#nominations">Nominierungen</a><a href="#live">Live-Wettkampf</a>
+                <span class="nav-label">Wertungen</span>
                 <a href="#scoring-rules">Punkte & Regeln</a><a href="#results">Ergebnisse (manuell)</a>
-                <a href="#standings">Ranglisten</a>
+                <a href="#standings">Ranglisten (manuell)</a>
+                <span class="nav-label">Weitere Seiten</span>
+                <a href="index.html">Zur Website</a><a href="msc/dashboard.html">MSC-Portal</a>
             </nav>
         </aside>
         <main class="portal-main">
@@ -29,12 +34,12 @@
                     <span id="auth-user" hidden></span><button class="btn-small" id="logout" type="button" hidden>Abmelden</button></div>
             </header>
             <div class="portal-content">
-                <div class="page-hero"><div><h2>Deine Tour, deine Regeln</h2>
-                    <p>Wettbewerbe, Teams und manuell eingetragene Stände gemeinsam verwalten. Änderungen werden bei aktiver Serververbindung automatisch aktualisiert.</p>
+                <div class="page-hero"><div><span class="eyebrow">Wettkampfzentrum</span><h2 id="page-title">Deine Saison im Blick</h2>
+                    <p id="page-description">Plane deine Wettbewerbe, nominiere Athleten und verfolge jeden Sprung live.</p>
                 </div></div>
-                <div id="status" role="status" class="notice">Verbindung wird geprüft …</div>
+                <div class="connection-bar"><div id="status" role="status" class="notice">Verbindung wird geprüft …</div>
+                <p id="auth-note" class="notice">Öffentliche Leseansicht. Zur Bearbeitung mit einem freigeschalteten Konto anmelden.</p></div>
                 <div id="message" role="alert" class="notice hidden"></div>
-                <p id="auth-note" class="notice">Öffentliche Leseansicht. Zur Bearbeitung mit einem freigeschalteten Konto anmelden.</p>
                 <details id="season-manager" class="panel" hidden>
                     <summary>Neue Saison anlegen</summary>
                     <form id="season-form" class="form-actions">
@@ -44,15 +49,23 @@
                     </form>
                     <p>Neue Saisons beginnen leer; Daten anderer Saisons bleiben unverändert.</p>
                 </details>
-                <details class="panel">
-                    <summary>Hinweise zum Regelwerk</summary>
-                    <p>Erfasste Sprünge werden nach den konfigurierten Punktetabellen ausgewertet; manuelle Altdaten bleiben davon getrennt. Teil D hat bei Serienregeln grundsätzlich Vorrang. Manager können auch Athleten sein; die Kennzeichnung „Kaderplatz“ ist unabhängig von der Managerrolle.</p>
-                    <p>Für 2026/27 gilt nach Entscheidung des Veranstalters: PünkiGold hat HS 222. Für Pünki Power zählen die drei Serienwettbewerbe; der Durchschnitt umfasst Weite, Haltung und Kompensation. Aufgeteilte Punkte aus Team und Super-Team zählen zur Pünki-Seven-Einzelwertung.</p>
-                    <p>Für MicroJump Mastery müssen Athleten in beiden Einzelwettbewerben und mit ihrem Team im Teamwettbewerb unter den besten zehn stehen. Im Teamwettbewerb zählt der Teamrang für die teilnehmenden Athleten.</p>
-                </details>
+                <section id="overview-workspace" aria-labelledby="overview-title">
+                    <div class="overview-heading"><div><span class="eyebrow">Deine ausgewählte Saison</span><h3 id="overview-title">Alles für deinen Wettbewerb</h3></div></div>
+                    <div class="overview-stats" aria-label="Saisonübersicht">
+                        <div><strong id="overview-events">–</strong><span>Wettbewerbe</span></div>
+                        <div><strong id="overview-tours">–</strong><span>Touren</span></div>
+                        <div><strong id="overview-athletes">–</strong><span>Athleten</span></div>
+                        <div><strong id="overview-teams">–</strong><span>Teams</span></div>
+                    </div>
+                    <div class="overview-actions">
+                        <a class="action-card action-primary" href="#live"><span class="action-number">01 / LIVE</span><strong>Wettkampf verfolgen</strong><span>Wettbewerb wählen, Sprünge erfassen und Livewertungen ansehen.</span><b>Zum Live-Wettkampf →</b></a>
+                        <a class="action-card" href="#nominations"><span class="action-number">02 / VORBEREITEN</span><strong>Athleten nominieren</strong><span>Starter für einen Wettbewerb oder eine Tour melden.</span><b>Zu den Nominierungen →</b></a>
+                        <a class="action-card" href="#events"><span class="action-number">03 / PLANEN</span><strong>Wettbewerbe verwalten</strong><span>Kalender, Formate, Schanzen und Sonderregeln einsehen.</span><b>Wettbewerbe öffnen →</b></a>
+                    </div>
+                    <div class="start-guide"><strong>So startest du</strong><p>Wähle oben eine Saison. Melde dich zum Bearbeiten an, nominiere die Starter und öffne anschließend den Live-Wettkampf. Wertungen sind während des Wettbewerbs vorläufig.</p></div>
+                </section>
                 <section id="workspace" class="panel" aria-labelledby="section-title">
                     <div class="panel-header"><div><h3 id="section-title"></h3><p id="section-description"></p></div></div>
-                    <div class="table-wrap"><table class="panel-table"><thead id="table-head"></thead><tbody id="table-body"></tbody></table></div>
                     <div id="bulk-nominations" class="editor" hidden>
                         <h3>Mehrere Athleten melden</h3>
                         <p>Wettbewerb oder Tour auswählen, Athleten markieren und gemeinsam speichern. Bei der Mädzn-Tour werden die 30 gemeldeten Springer direkt aus der Tourmeldung für die Qualifikation übernommen.</p>
@@ -63,26 +76,33 @@
                                 <div class="field"><label for="bulk-target">Wettbewerb oder Tour</label><select id="bulk-target" required></select></div>
                             </div>
                             <fieldset><legend>Athleten auswählen</legend><div id="bulk-athletes" class="nomination-grid"></div></fieldset>
+                            <p id="bulk-count" aria-live="polite">0 Athleten ausgewählt</p>
                             <div class="form-actions"><button class="btn" type="submit">Ausgewählte Athleten melden</button><button class="btn-secondary" type="button" id="bulk-clear">Auswahl aufheben</button></div>
                         </form>
                     </div>
-                    <div id="editor" class="editor" hidden>
-                        <h3 id="form-title">Eintrag anlegen</h3>
+                    <details id="editor" class="editor editor-disclosure" hidden>
+                        <summary id="form-title">Eintrag anlegen</summary>
                         <form id="record-form"><div id="fields" class="form-grid"></div>
                             <div class="form-actions"><button class="btn" type="submit">Speichern</button>
                                 <button class="btn-secondary" type="button" id="cancel">Abbrechen</button></div>
                         </form>
-                    </div>
+                    </details>
+                    <div class="list-toolbar"><label for="table-search">Liste durchsuchen</label><input id="table-search" type="search" placeholder="Name, Wettbewerb oder Team suchen" autocomplete="off"><span id="table-count" aria-live="polite"></span></div>
+                    <div class="table-wrap"><table class="panel-table"><thead id="table-head"></thead><tbody id="table-body"></tbody></table></div>
                 </section>
                 <section id="live-workspace" class="panel" hidden>
                     <div class="panel-header"><div><h3>Live-Wettkampf</h3>
                         <p>Ergebnisse werden aus den erfassten Sprüngen berechnet. Zwischenstände sind vorläufig.</p></div></div>
-                    <div class="field"><label for="live-event">Wettbewerb</label><select id="live-event"></select></div>
+                    <div class="live-picker"><div class="field"><label for="live-event">1. Wettbewerb auswählen</label><select id="live-event"></select></div>
+                    <p>Wähle einen Wettbewerb, um seine Sprünge und Wertungen zu sehen.</p></div>
                     <p id="live-nominations" role="status"></p>
                     <div id="live-message" role="status" class="notice hidden"></div>
+                    <div id="live-content" hidden>
+                    <p id="live-login-hint" class="start-guide">Zum Erfassen von Sprüngen oben über „MSC-Anmeldung“ anmelden. Die Ranglisten sind öffentlich sichtbar.</p>
                     <div class="live-stage">
                     <div id="live-entry" class="editor" hidden>
-                        <h3>Sprung erfassen oder bearbeiten</h3>
+                        <h3>2. Sprung erfassen</h3>
+                        <p>Wähle den Athleten und trage die Sprungpunkte ein. Optional kannst du auch die Weite festhalten.</p>
                         <form id="jump-form">
                             <div class="form-grid">
                                 <div class="field"><label for="jump-athlete">Athlet</label><select id="jump-athlete" required></select></div>
@@ -113,13 +133,14 @@
                         <article class="live-card"><h3>Blockwertungen nach Wettbewerbspunkten</h3><div id="live-blocks"></div></article>
                     </div>
                     <h3>Tour- und Serienwertungen</h3><div id="live-tours"></div>
+                    </div>
                 </section>
                 <section id="rules-workspace" class="panel" hidden>
                     <div class="panel-header"><div><h3>Punkte & Regeln</h3>
                         <p>Änderungen wirken auf die berechneten Wertungen dieser Saison. Fehlende Schanzenwerte werden nicht erfunden.</p></div></div>
                     <div id="rules-message" role="status" class="notice hidden"></div>
                     <div id="rules-editor" hidden>
-                        <h3>Punktetabellen der Saison</h3>
+                        <details class="rule-group"><summary>Punktetabellen der Saison</summary>
                         <form id="season-rules-form">
                             <div class="form-grid">
                                 <div class="field"><label for="rules-worldcup">Weltcup nach Rang</label><input id="rules-worldcup" placeholder="100; 80; 60"></div>
@@ -127,7 +148,8 @@
                                 <div class="field"><label for="rules-super">Super-Team nach Rang</label><input id="rules-super" placeholder="200; 160; 120"></div>
                             </div><button class="btn" type="submit">Punktetabellen speichern</button>
                         </form>
-                        <h3>Wettbewerbsregeln</h3>
+                        </details>
+                        <details class="rule-group"><summary>Wettbewerbsregeln</summary>
                         <form id="event-rules-form">
                             <div class="form-grid">
                                 <div class="field"><label for="rules-event">Wettbewerb</label><select id="rules-event" required></select></div>
@@ -147,7 +169,8 @@
                                 <div class="field"><label><input id="rules-team-count" type="checkbox"> Für Team-Gesamtwertung zählen</label></div>
                             </div><button class="btn" type="submit">Wettbewerbsregeln speichern</button>
                         </form>
-                        <h3>Tour- und Serienregeln</h3>
+                        </details>
+                        <details class="rule-group"><summary>Tour- und Serienregeln</summary>
                         <form id="tour-rules-form">
                             <div class="form-grid">
                                 <div class="field"><label for="rules-tour">Tour oder Serie</label><select id="rules-tour" required></select></div>
@@ -166,17 +189,24 @@
                                 <div class="field"><label><input id="tour-team-series" type="checkbox"> Eigene Teamwertung dieser Serie führen</label></div>
                             </div><button class="btn" type="submit">Serienregeln speichern</button>
                         </form>
+                        </details>
                     </div>
                     <p id="rules-public-note">Zum Bearbeiten der Regeln anmelden.</p>
                 </section>
+                <details class="panel rule-notes">
+                    <summary>Hinweise zum Regelwerk</summary>
+                    <p>Erfasste Sprünge werden nach den konfigurierten Punktetabellen ausgewertet; manuelle Altdaten bleiben davon getrennt. Teil D hat bei Serienregeln grundsätzlich Vorrang. Manager können auch Athleten sein; die Kennzeichnung „Kaderplatz“ ist unabhängig von der Managerrolle.</p>
+                    <p>Für 2026/27 gilt nach Entscheidung des Veranstalters: PünkiGold hat HS 222. Für Pünki Power zählen die drei Serienwettbewerbe; der Durchschnitt umfasst Weite, Haltung und Kompensation. Aufgeteilte Punkte aus Team und Super-Team zählen zur Pünki-Seven-Einzelwertung.</p>
+                    <p>Für MicroJump Mastery müssen Athleten in beiden Einzelwettbewerben und mit ihrem Team im Teamwettbewerb unter den besten zehn stehen. Im Teamwettbewerb zählt der Teamrang für die teilnehmenden Athleten.</p>
+                </details>
             </div>
         </main>
     </div>
     <script src="js/supabase-config.js?v=2" defer></script>
     <script src="js/auth.js?v=2" defer></script>
     <script src="js/scoring.js?v=2" defer></script>
-    <script src="js/verwaltung.js?v=3" defer></script>
-    <script src="js/live.js?v=2" defer></script>
-    <script src="js/nominations.js?v=2" defer></script>
+    <script src="js/verwaltung.js?v=4" defer></script>
+    <script src="js/live.js?v=4" defer></script>
+    <script src="js/nominations.js?v=4" defer></script>
 </body>
 </html>
