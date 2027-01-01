@@ -1,23 +1,5 @@
-const SESSION_KEY = "msc_portal_session";
-
 function getPageName() {
     return (window.location.pathname.split("/").pop() || "dashboard.html").toLowerCase();
-}
-
-function loadSession() {
-    try {
-        return JSON.parse(sessionStorage.getItem(SESSION_KEY) || "null");
-    } catch {
-        return null;
-    }
-}
-
-function saveSession(session) {
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
-}
-
-function clearSession() {
-    sessionStorage.removeItem(SESSION_KEY);
 }
 
 function isLoginPage() {
@@ -37,73 +19,78 @@ function syncIdentity(session) {
     const roleNodes = document.querySelectorAll("[data-session-role]");
 
     userNodes.forEach((node) => {
-        node.textContent = session?.displayName || session?.username || "Nicht gesetzt";
+        node.textContent = session?.email || "Nicht angemeldet";
     });
 
     roleNodes.forEach((node) => {
-        node.textContent = session?.role || "Nicht gesetzt";
+        node.textContent = "Admin-Freigabe beim Speichern";
     });
 }
 
-function protectPortal() {
+async function protectPortal() {
     if (isLoginPage()) return;
-    const session = loadSession();
-    if (!session) {
+    try {
+        if (!window.MSCAuth.getSession()) {
+            window.location.href = "login.html";
+            return;
+        }
+        syncIdentity(await window.MSCAuth.verifySession());
+    } catch (error) {
+        alert(`Anmeldung konnte nicht überprüft werden: ${error.message}`);
         window.location.href = "login.html";
-        return;
     }
-    syncIdentity(session);
 }
 
 function attachLogin() {
     if (!isLoginPage()) return;
 
-    const existing = loadSession();
-    if (existing) {
-        window.location.href = "dashboard.html";
-        return;
-    }
-
     const username = document.getElementById("login-username");
     const password = document.getElementById("login-password");
-    const role = document.getElementById("login-role");
     const button = document.getElementById("login-button");
     const message = document.getElementById("login-message");
 
-    const login = () => {
-        const userValue = username?.value.trim() || "";
-        const passValue = password?.value || "";
-        const roleValue = role?.value.trim() || "Nicht gesetzt";
-
-        if (!userValue || !passValue) {
-            if (message) {
-                message.textContent = "Bitte Benutzerkennung und Passwort eingeben.";
-                message.classList.remove("hidden");
-            }
-            return;
-        }
-
-        saveSession({
-            username: userValue,
-            displayName: userValue,
-            role: roleValue
-        });
-        window.location.href = "dashboard.html";
+    const showError = (text) => {
+        message.textContent = text;
+        message.classList.remove("hidden");
     };
+    (async () => {
+        try {
+            if (window.MSCAuth.getSession()) {
+                await window.MSCAuth.verifySession();
+                window.location.href = "../verwaltung.html";
+            }
+        } catch (error) {
+            showError(`Anmeldung konnte nicht überprüft werden: ${error.message}`);
+        }
+    })();
 
-    button?.addEventListener("click", login);
-    [username, password].forEach((field) => {
-        field?.addEventListener("keydown", (event) => {
-            if (event.key === "Enter") login();
-        });
+    document.getElementById("login-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const passValue = password.value;
+        password.value = "";
+        button.disabled = true;
+        try {
+            await window.MSCAuth.signIn(username.value.trim(), passValue);
+            window.location.href = "../verwaltung.html";
+        } catch (error) {
+            showError(`Anmeldung fehlgeschlagen: ${error.message}`);
+        } finally {
+            button.disabled = false;
+        }
     });
 }
 
 function attachLogout() {
     const button = document.getElementById("logout-button");
-    button?.addEventListener("click", () => {
-        clearSession();
-        window.location.href = "login.html";
+    button?.addEventListener("click", async () => {
+        button.disabled = true;
+        try {
+            await window.MSCAuth.signOut();
+            window.location.href = "login.html";
+        } catch (error) {
+            alert(error.message);
+            window.location.href = "login.html";
+        }
     });
 }
 

@@ -45,52 +45,8 @@ let dirty = false;
 let session = null;
 let online = false;
 let loading = false;
-const config = window.MSC_SUPABASE || {};
-const baseUrl = (config.url || "").replace(/\/+$/, "");
-function isPublicKey(key) {
-    if (typeof key !== "string") return false;
-    if (key.startsWith("sb_publishable_")) return true;
-    try {
-        const payload = JSON.parse(atob(key.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
-        return payload.role === "anon";
-    } catch {
-        return false;
-    }
-}
-const configured = /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(baseUrl) && isPublicKey(config.key);
-
-function headers(accessToken = "") {
-    return { "apikey": config.key, "Content-Type": "application/json",
-        ...(accessToken ? { "Authorization": `Bearer ${accessToken}` } : {}) };
-}
-
-async function responseJson(response) {
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.message || data.error_description || data.error || "Anfrage fehlgeschlagen.");
-    return data;
-}
-
-function setSession(data) {
-    if (!data.access_token || !data.refresh_token || !data.expires_in) throw new Error("Ungültige Anmeldeantwort.");
-    session = { access: data.access_token, refresh: data.refresh_token, expires: Date.now() + data.expires_in * 1000 };
-}
-
-async function accessToken() {
-    if (!session) throw new Error("Bitte als Admin anmelden.");
-    if (Date.now() >= session.expires - 60000) {
-        try {
-            const response = await fetch(`${baseUrl}/auth/v1/token?grant_type=refresh_token`, {
-                method: "POST", headers: headers(), body: JSON.stringify({ refresh_token: session.refresh })
-            });
-            setSession(await responseJson(response));
-        } catch (error) {
-            session = null;
-            renderTable();
-            throw new Error(`Sitzung abgelaufen. Bitte erneut anmelden. ${error.message}`);
-        }
-    }
-    return session.access;
-}
+const auth = window.MSCAuth;
+const { baseUrl, configured, headers, responseJson } = auth;
 
 function message(text, error = false) {
     const node = $("message");
@@ -259,7 +215,16 @@ async function refresh() {
 }
 
 async function write(method, payload) {
-    const access = await accessToken();
+    let access;
+    try {
+        access = await auth.accessToken();
+    } catch (error) {
+        if (!auth.getSession()) {
+            session = null;
+            renderAuth();
+        }
+        throw error;
+    }
     const response = await fetch(`${baseUrl}/rest/v1/rpc/manage_tour_record`, {
         method: "POST", headers: headers(access),
         body: JSON.stringify({
@@ -271,36 +236,34 @@ async function write(method, payload) {
     await refresh();
 }
 
-$("auth-form").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    if (!configured) { message("Supabase ist noch nicht konfiguriert.", true); return; }
-    const password = $("password").value;
-    $("password").value = "";
-    event.submitter.disabled = true;
+function renderAuth() {
+    $("login-link").hidden = Boolean(session);
+    $("auth-user").hidden = !session;
+    $("logout").hidden = !session;
+    $("auth-user").textContent = session ? session.email : "";
+    $("auth-note").textContent = session
+        ? "Angemeldet. Die Admin-Freigabe wird beim Speichern geprüft."
+        : "Öffentliche Leseansicht. Zur Bearbeitung mit einem freigeschalteten Konto anmelden.";
+    renderTable();
+}
+
+async function restoreSession() {
     try {
-        const response = await fetch(`${baseUrl}/auth/v1/token?grant_type=password`, {
-            method: "POST", headers: headers(),
-            body: JSON.stringify({ email: $("email").value.trim(), password })
-        });
-        setSession(await responseJson(response));
-        message("Angemeldet. Die Admin-Freigabe wird beim Speichern geprüft.");
-        renderTable();
+        if (!auth.getSession()) return;
+        const user = await auth.verifySession();
+        session = { email: user.email };
     } catch (error) {
         session = null;
-        renderTable();
-        message(`Anmeldung fehlgeschlagen: ${error.message}`, true);
+        message(`Anmeldung konnte nicht überprüft werden: ${error.message}`, true);
     } finally {
-        event.submitter.disabled = false;
+        renderAuth();
     }
-});
+}
 $("logout").addEventListener("click", async () => {
-    const previous = session;
     session = null;
-    renderTable();
-    if (!previous) { message("Keine Anmeldung vorhanden."); return; }
+    renderAuth();
     try {
-        const response = await fetch(`${baseUrl}/auth/v1/logout`, { method: "POST", headers: headers(previous.access) });
-        if (!response.ok) throw new Error("Serverseitige Abmeldung fehlgeschlagen; die lokale Sitzung wurde entfernt.");
+        await auth.signOut();
         message("Abgemeldet.");
     } catch (error) {
         message(error.message, true);
@@ -340,5 +303,6 @@ async function remove(item) {
 }
 window.addEventListener("hashchange", changeSection);
 changeSection();
+restoreSession();
 refresh();
 setInterval(refresh, 3000);

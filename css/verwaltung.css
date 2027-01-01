@@ -8,6 +8,4 @@ summary { cursor: pointer; font-weight: bold; }
 .editor .form-actions { margin-top: 18px; }
 .record-actions { display: flex; gap: 8px; }
 .field textarea { min-height: 90px; resize: vertical; }
-#auth-form { align-items: center; }
-#auth-form input { max-width: 280px; }
 .hidden { display: none !important; }

@@ -13,6 +13,7 @@
             <div class="portal-brand"><h1>Maximan Jump Tour</h1><p>Wettkampfverwaltung</p></div>
             <nav class="portal-nav" aria-label="Bereiche">
                 <a href="index.html">Zur Website</a>
+                <a href="msc/dashboard.html">MSC-Portal (Grundgerüst)</a>
                 <a href="#teams">Teams</a><a href="#athletes">Athleten</a>
                 <a href="#tours">Touren & Regeln</a><a href="#events">Wettbewerbe</a>
                 <a href="#nominations">Nominierungen</a><a href="#results">Ergebnisse</a>
@@ -22,7 +23,8 @@
         <main class="portal-main">
             <header class="portal-topbar">
                 <div><span class="portal-kicker">Saisonverwaltung</span><div class="portal-topbar-title">Wettkämpfe & Live-Stände</div></div>
-                <a href="index.html">Website</a>
+                <div class="portal-topbar-right"><a href="msc/login.html" id="login-link">MSC-Anmeldung</a>
+                    <span id="auth-user" hidden></span><button class="btn-small" id="logout" type="button" hidden>Abmelden</button></div>
             </header>
             <div class="portal-content">
                 <div class="page-hero"><div><h2>Deine Tour, deine Regeln</h2>
@@ -30,26 +32,17 @@
                 </div></div>
                 <div id="status" role="status" class="notice">Verbindung wird geprüft …</div>
                 <div id="message" role="alert" class="notice hidden"></div>
-                <details class="panel">
-                    <summary>Bearbeitung freischalten</summary>
-                    <p>Nur freigeschaltete Admin-Konten dürfen Änderungen speichern. Ohne Anmeldung ist die Ansicht öffentlich und nur lesbar.</p>
-                    <form id="auth-form" class="form-actions"><label for="email">E-Mail</label>
-                        <input id="email" type="email" autocomplete="username" required>
-                        <label for="password">Passwort</label>
-                        <input id="password" type="password" autocomplete="current-password" required>
-                        <button class="btn" type="submit">Anmelden</button>
-                        <button class="btn-secondary" type="button" id="logout">Abmelden</button>
-                    </form>
-                </details>
+                <p id="auth-note" class="notice">Öffentliche Leseansicht. Zur Bearbeitung mit einem freigeschalteten Konto anmelden.</p>
                 <details class="panel">
                     <summary>Hinweise zum Regelwerk</summary>
                     <p>Wertungen und Sonderregeln werden manuell erfasst, nicht automatisch berechnet. Teil D hat bei Serienregeln grundsätzlich Vorrang. Manager können auch Athleten sein; die Kennzeichnung „Kaderplatz“ ist unabhängig von der Managerrolle.</p>
-                    <p>Ungeklärt bleiben insbesondere PünkiGold HS 222/250, die sieben bzw. drei Leistungen für Pünki Power, das Ziel der Pünki-Team-Punkte und die MicroJump-Mastery bei einem Teamwettbewerb. Entscheidungen können in den jeweiligen Regeltexten dokumentiert werden.</p>
+                    <p>Für 2026/27 gilt nach Entscheidung des Veranstalters: PünkiGold hat HS 222. Für Pünki Power zählen die drei Serienwettbewerbe; der Durchschnitt umfasst Weite, Haltung und Kompensation. Aufgeteilte Punkte aus Team und Super-Team zählen zur Pünki-Seven-Einzelwertung.</p>
+                    <p>Für MicroJump Mastery müssen Athleten in beiden Einzelwettbewerben und mit ihrem Team im Teamwettbewerb unter den besten zehn stehen. Im Teamwettbewerb zählt der Teamrang für die teilnehmenden Athleten.</p>
                 </details>
                 <section id="workspace" class="panel" aria-labelledby="section-title">
                     <div class="panel-header"><div><h3 id="section-title"></h3><p id="section-description"></p></div></div>
                     <div class="table-wrap"><table class="panel-table"><thead id="table-head"></thead><tbody id="table-body"></tbody></table></div>
-                    <div id="editor" class="editor">
+                    <div id="editor" class="editor" hidden>
                         <h3 id="form-title">Eintrag anlegen</h3>
                         <form id="record-form"><div id="fields" class="form-grid"></div>
                             <div class="form-actions"><button class="btn" type="submit">Speichern</button>
@@ -61,6 +54,7 @@
         </main>
     </div>
     <script src="js/supabase-config.js" defer></script>
+    <script src="js/auth.js" defer></script>
     <script src="js/verwaltung.js" defer></script>
 </body>
 </html>
