@@ -4,7 +4,6 @@
     const $ = (id) => document.getElementById(id);
     const config = window.MSC_SUPABASE;
     const headers = { apikey: config.key };
-    const scoring = window.MSCScoring;
     let generation = 0;
     let refreshing = false;
 
@@ -97,30 +96,18 @@
         }
         const rule = record.rules || {};
         const resultType = record.format === "Sonstiges" ? rule.resultType || "Einzel" : record.format;
-        const event = { id: record.id, format: record.format, resultType, hill: rule.hill || {},
-            rankingMode: rule.rankingMode || "standard", qualificationDecision: rule.qualificationDecision,
-            knockoutWinners: rule.knockoutWinners || {} };
-        const jumps = snapshot.jumps.map((jump) => ({ ...jump.input, id: jump.id, revision: jump.revision,
-            event: record.id, athlete: jump.athlete.id, team: jump.team?.id || "", round: jump.round }));
-        const nominations = snapshot.nominations.map((entry) => ({ athlete: entry.athlete_id,
-            team: entry.team_id || "", note: entry.note || "" }));
-        const names = new Map();
-        for (const jump of snapshot.jumps) {
-            names.set(jump.athlete.id, jump.athlete.name);
-            if (jump.team) names.set(jump.team.id, jump.team.name);
-        }
+        const result = model.competition;
+        const qualification = result?.qualification || [];
+        const entries = result?.results || [];
+        const names = new Map([...qualification, ...entries].map((entry) => [entry.id, entry.name]));
         $("event-name").textContent = record.name;
         $("event-details").textContent = [resultType, record.hill, record.date].filter(Boolean).join(" · ");
-        $("event-state").textContent = rule.final ? "ENDGÜLTIG" : "VORLÄUFIG";
-        const qualifying = scoring.eventResults({ ...event, resultType: "Einzel" }, jumps.filter((jump) => jump.round === 0));
-        table("qualification", "qualification-empty", qualifying.entries, names);
-        const result = event.rankingMode === "knockout"
-            ? scoring.knockoutResults(event, jumps, nominations)
-            : scoring.eventResults(event, jumps.filter((jump) => jump.round > 0));
-        const unresolved = event.rankingMode === "knockout" && !result.complete;
+        $("event-state").textContent = snapshot.archived_at ? "ARCHIV" : rule.final ? "ENDGÜLTIG" : "VORLÄUFIG";
+        table("qualification", "qualification-empty", qualification, names);
+        const unresolved = result?.incompleteKnockout;
         $("result-label").textContent = unresolved ? "K.-o.: Punkte ohne endgültige Platzierung" : rule.final ? "Endergebnis" : "Zwischenstand";
-        table("results", "result-empty", result.entries, names, !unresolved);
-        const warnings = [...model.warnings, ...(result.errors || [])];
+        table("results", "result-empty", entries, names, !unresolved);
+        const warnings = [...model.warnings, ...(result?.warnings || [])];
         $("warning").hidden = !warnings.length;
         $("warning").textContent = warnings.join(" ");
     }
@@ -129,13 +116,15 @@
         if (refreshing || !$("season").value) return;
         refreshing = true;
         const version = generation, season = $("season").value, event = $("event").value;
-        const path = `rpc/msc_public_live?p_season=${encodeURIComponent(season)}${event ? `&p_event=${encodeURIComponent(event)}` : ""}`;
+        const path = `rpc/msc_public_season_snapshot?p_season=${encodeURIComponent(season)}${event ? `&p_event=${encodeURIComponent(event)}` : ""}`;
         $("api-url").textContent = `${config.url}/rest/v1/${path}`;
         const computedUrl = `${config.url}/functions/v1/live-standings?season=${encodeURIComponent(season)}${event ? `&event=${encodeURIComponent(event)}` : ""}`;
         $("ranking-api-url").href = computedUrl;
         $("ranking-api-url").textContent = computedUrl;
         try {
             const data = await read(path);
+            if (!data || (data.archived_at && !data.archive_report))
+                throw new Error("Archivstatus konnte nicht geladen werden.");
             if (version !== generation) return;
             display(data);
             $("status").textContent = `Aktualisiert ${new Date().toLocaleTimeString("de-DE")} · alle 3 Sekunden`;
@@ -162,9 +151,10 @@
     $("season").addEventListener("change", loadEvents);
     $("event").addEventListener("change", () => { generation++; refresh(); });
     $("api-key").textContent = config.key;
-    read("msc_seasons?select=id,name&order=id.desc").then((seasons) => {
-        const seasonRows = seasons.map((item) => [item.id, item.name]);
-        const defaultSeason = seasons.find((item) => /^\d{4}\/\d{2}$/.test(item.id))?.id;
+    read("msc_seasons?select=id,name,archived_at&order=id.desc").then((seasons) => {
+        const seasonRows = seasons.map((item) => [item.id, `${item.name}${item.archived_at ? " · Archiv" : ""}`]);
+        const defaultSeason = seasons.find((item) => !item.archived_at && /^\d{4}\/\d{2}$/.test(item.id))?.id
+            || seasons.find((item) => /^\d{4}\/\d{2}$/.test(item.id))?.id;
         options($("season"), seasonRows, new URLSearchParams(location.search).get("season") || defaultSeason);
         if (!$("season").value) { $("status").textContent = "Noch keine Saison vorhanden."; return; }
         return loadEvents();

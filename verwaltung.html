@@ -41,14 +41,18 @@
                 <div class="connection-bar"><div id="status" role="status" class="notice">Verbindung wird geprüft …</div>
                 <p id="auth-note" class="notice">Öffentliche Leseansicht. Zur Bearbeitung mit einem freigeschalteten Konto anmelden.</p></div>
                 <div id="message" role="alert" class="notice hidden"></div>
+                <p id="season-state" class="start-guide" hidden></p>
                 <details id="season-manager" class="panel" hidden>
-                    <summary>Neue Saison anlegen</summary>
+                    <summary>Saison anlegen oder archivieren</summary>
                     <form id="season-form" class="form-actions">
                         <label for="season-id">Kennung (z. B. 2027/28)</label><input id="season-id" required maxlength="80">
                         <label for="season-name">Anzeigename</label><input id="season-name" required maxlength="200">
+                        <label><input type="checkbox" id="season-copy" checked> Teams, Athleten und Saison-Punktetabellen aus der ausgewählten Saison übernehmen</label>
                         <button class="btn" type="submit">Saison anlegen</button>
                     </form>
-                    <p>Neue Saisons beginnen leer; Daten anderer Saisons bleiben unverändert.</p>
+                    <p>Wettbewerbe, Touren, Nominierungen und Ergebnisse werden nicht übernommen. Die bisherige Saison bleibt erhalten.</p>
+                    <button class="btn-small" type="button" id="season-archive">Ausgewählte Saison archivieren</button>
+                    <p>Das Archiv bewahrt die berechneten Endstände und schützt die Saison vor Änderungen. Zum Korrigieren kann sie wieder geöffnet werden.</p>
                 </details>
                 <section id="overview-workspace" aria-labelledby="overview-title">
                     <div class="overview-heading"><div><span class="eyebrow">Deine ausgewählte Saison</span><h3 id="overview-title">Alles für deinen Wettbewerb</h3></div></div>
@@ -247,8 +251,9 @@
     <script src="js/auth.js?v=2" defer></script>
     <script src="js/scoring.js?v=7" defer></script>
     <script src="js/workflow.js?v=2" defer></script>
-    <script src="js/verwaltung.js?v=5" defer></script>
-    <script src="js/live.js?v=6" defer></script>
+    <script src="js/public-model.js?v=2" defer></script>
+    <script src="js/verwaltung.js?v=6" defer></script>
+    <script src="js/live.js?v=7" defer></script>
     <script src="js/nominations.js?v=6" defer></script>
 </body>
 </html>

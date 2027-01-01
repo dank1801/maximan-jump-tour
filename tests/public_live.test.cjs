@@ -44,5 +44,5 @@ test("public page renders live results and standings and refreshes without login
     assert.equal(elements.get("individual-ranking").children[0].children[2].textContent, "100");
     assert.equal(calls[0].options.headers.apikey, "public");
     await tick();
-    assert.equal(calls.filter((call) => call.url.includes("msc_public_live")).length, 2);
+    assert.equal(calls.filter((call) => call.url.includes("msc_public_season_snapshot")).length, 2);
 });

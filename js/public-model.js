@@ -5,6 +5,11 @@
     else root.MSCPublicModel = factory(root.MSCScoring);
 })(typeof window !== "undefined" ? window : globalThis, function (scoring) {
     function calculate(snapshot) {
+        if (snapshot.archive_report) {
+            const { competitions, version, ...report } = snapshot.archive_report;
+            if (version !== 1 || !competitions) throw new Error("Ungültiger Archivstand.");
+            return { ...report, competition: snapshot.event ? competitions[snapshot.event.id] || null : null };
+        }
         const records = snapshot.records, rules = snapshot.rules, jumps = snapshot.season_jumps;
         const byKind = (kind) => records.filter((record) => record.kind === kind);
         const rule = (scope, target = null) => rules.find((item) => item.scope === scope && item.target_id === target)?.data || {};
@@ -78,5 +83,14 @@
             }))
         } };
     }
-    return { calculate };
+    function archive(snapshot) {
+        const base = calculate({ ...snapshot, event: null, archive_report: null });
+        const competitions = {};
+        for (const event of snapshot.records.filter((record) => record.kind === "events")) {
+            competitions[event.id] = calculate({ ...snapshot, event: { id: event.id }, archive_report: null }).competition;
+        }
+        const { competition, ...report } = base;
+        return { version: 1, ...report, competitions };
+    }
+    return { calculate, archive };
 });

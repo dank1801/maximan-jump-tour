@@ -44,6 +44,7 @@ let records = [];
 let allRecords = [];
 let seasons = [];
 let selectedSeason = "2026/27";
+let seasonInitialized = false;
 let liveJumps = [];
 let scoringRules = [];
 let current = "overview";
@@ -57,6 +58,9 @@ let tableFingerprint = "";
 const openRuleDetails = new Set();
 const auth = window.MSCAuth;
 const { baseUrl, configured, headers, responseJson } = auth;
+const selectedSeasonRow = () => seasons.find((season) => season.id === selectedSeason);
+const isArchived = () => Boolean(selectedSeasonRow()?.archived_at);
+const canEdit = () => Boolean(session && !isArchived());
 
 function message(text, error = false) {
     const node = $("message");
@@ -97,14 +101,14 @@ function renderTable() {
     const schema = schemas[current];
     if (!schema) return;
     const query = $("table-search").value.trim().toLocaleLowerCase("de");
-    const fingerprint = JSON.stringify([current, query, records, scoringRules, Boolean(session), online]);
+    const fingerprint = JSON.stringify([current, query, records, scoringRules, canEdit(), online]);
     if (fingerprint === tableFingerprint) return;
     tableFingerprint = fingerprint;
     $("section-title").textContent = schema.title;
     $("section-description").textContent = schema.description;
     const head = document.createElement("tr");
     schema.fields.forEach(([, label]) => cell(head, label, true));
-    if (session) cell(head, "Aktionen", true);
+    if (canEdit()) cell(head, "Aktionen", true);
     $("table-head").replaceChildren(head);
     const body = $("table-body");
     body.replaceChildren();
@@ -121,7 +125,7 @@ function renderTable() {
     if (!items.length) {
         const row = document.createElement("tr");
         const empty = document.createElement("td");
-        empty.colSpan = schema.fields.length + (session ? 1 : 0);
+        empty.colSpan = schema.fields.length + (canEdit() ? 1 : 0);
         empty.textContent = !online ? "Keine Verbindung zum Speicher." : query ? "Keine passenden Einträge gefunden." : "Noch keine Einträge vorhanden.";
         row.appendChild(empty);
         body.appendChild(row);
@@ -146,7 +150,7 @@ function renderTable() {
             column.appendChild(details);
             row.appendChild(column);
         });
-        if (!session) {
+        if (!canEdit()) {
             body.appendChild(row);
             continue;
         }
@@ -158,7 +162,7 @@ function renderTable() {
             button.type = "button";
             button.className = "btn-small";
             button.textContent = label;
-            button.disabled = !session || !online;
+            button.disabled = !canEdit() || !online;
             button.addEventListener("click", action);
             buttons.appendChild(button);
         }
@@ -166,7 +170,7 @@ function renderTable() {
         row.appendChild(actions);
         body.appendChild(row);
     }
-    $("editor").hidden = !session || !online;
+    $("editor").hidden = !canEdit() || !online;
 }
 
 function buildForm(item = null) {
@@ -311,13 +315,19 @@ async function refresh() {
             return result;
         }
         const [seasonResponse, jumpData, ruleData] = await Promise.all([
-            fetch(`${baseUrl}/rest/v1/msc_seasons?select=id,name,revision&order=id.desc`, { headers: headers(), cache: "no-store" }),
+            fetch(`${baseUrl}/rest/v1/msc_seasons?select=id,name,revision,archived_at&order=id.desc`, { headers: headers(), cache: "no-store" }),
             fetchSeasonPages("msc_jumps"),
             fetchSeasonPages("msc_rules")
         ]);
         const seasonData = await responseJson(seasonResponse);
         if (requestSeason !== selectedSeason) return;
         if (!Array.isArray(seasonData) || !Array.isArray(jumpData) || !Array.isArray(ruleData)) throw new Error("Ungültige Saisondaten.");
+        if (!seasonInitialized && seasonData.length) {
+            seasonInitialized = true;
+            const initial = seasonData.find((season) => !season.archived_at && /^\d{4}\/\d{2}$/.test(season.id))
+                || seasonData.find((season) => !season.archived_at) || seasonData[0];
+            if (initial.id !== selectedSeason) { selectedSeason = initial.id; return; }
+        }
         const wasOnline = online;
         const previousOptions = JSON.stringify(records.filter((r) => ["teams", "athletes", "tours", "events"].includes(r.kind)).map((r) => [r.id, r.kind, r.data.name]));
         allRecords = data;
@@ -327,6 +337,7 @@ async function refresh() {
         records = allRecords.filter((r) => r.season_id === selectedSeason);
         renderSeasons();
         online = true;
+        renderAuth();
         $("status").textContent = "Zentraler Speicher verbunden · automatische Aktualisierung alle 3 Sekunden";
         $("status").className = "notice ok";
         renderTable();
@@ -391,6 +402,10 @@ function renderAuth() {
     $("auth-note").textContent = session
         ? "Angemeldet. Die Admin-Freigabe wird beim Speichern geprüft."
         : "Öffentliche Leseansicht. Zur Bearbeitung mit einem freigeschalteten Konto anmelden.";
+    $("season-state").hidden = !isArchived();
+    $("season-state").textContent = isArchived() ? "Archivierte Saison: Ergebnisse und Wertungen bleiben erhalten. Zum Bearbeiten zuerst wieder öffnen." : "";
+    $("season-archive").textContent = isArchived() ? "Saison zum Bearbeiten wieder öffnen" : "Ausgewählte Saison archivieren";
+    $("season-archive").disabled = !online || !selectedSeasonRow();
     renderTable();
     window.MSCLive?.render();
     window.MSCNominations?.render();
@@ -399,13 +414,13 @@ function renderSeasons() {
     const select = $("season-select");
     const previous = select.value;
     const existing = JSON.stringify([...select.options].map((option) => [option.value, option.textContent]));
-    const next = JSON.stringify(seasons.map((season) => [season.id, season.name]));
+    const next = JSON.stringify(seasons.map((season) => [season.id, `${season.name}${season.archived_at ? " · Archiv" : ""}`]));
     if (existing !== next) {
         select.replaceChildren();
         for (const season of seasons) {
             const option = document.createElement("option");
             option.value = season.id;
-            option.textContent = season.name;
+            option.textContent = `${season.name}${season.archived_at ? " · Archiv" : ""}`;
             select.appendChild(option);
         }
     }
@@ -433,19 +448,21 @@ $("season-select").addEventListener("change", async (event) => {
     window.MSCNominations?.reset();
     $("table-search").value = "";
     $("editor").open = false;
+    renderAuth();
     changeSection();
     await refresh();
 });
 
 $("season-form").addEventListener("submit", async (event) => {
     event.preventDefault();
+    if ((dirty || window.MSCLive?.dirty() || window.MSCNominations?.dirty()) && !confirm("Ungespeicherte Eingaben verwerfen und neue Saison anlegen?")) return;
     event.submitter.disabled = true;
     try {
         const id = $("season-id").value.trim();
         const name = $("season-name").value.trim();
-        const response = await fetch(`${baseUrl}/rest/v1/rpc/msc_manage_season`, {
+        const response = await fetch(`${baseUrl}/rest/v1/rpc/msc_create_season`, {
             method: "POST", headers: headers(await auth.accessToken()),
-            body: JSON.stringify({ p_id: id, p_name: name, p_revision: null })
+            body: JSON.stringify({ p_id: id, p_name: name, p_source: $("season-copy").checked ? selectedSeason : null })
         });
         await responseJson(response);
         selectedSeason = id;
@@ -464,6 +481,41 @@ $("season-form").addEventListener("submit", async (event) => {
         message(`Saison nicht angelegt: ${error.message}`, true);
     } finally {
         event.submitter.disabled = false;
+    }
+});
+
+$("season-archive").addEventListener("click", async (event) => {
+    const season = selectedSeasonRow();
+    if (!season || !session || !online) return;
+    if (dirty || window.MSCLive?.dirty() || window.MSCNominations?.dirty()) {
+        message("Bitte zuerst alle offenen Eingaben speichern oder verwerfen.", true);
+        return;
+    }
+    const archive = !season.archived_at;
+    if (!confirm(archive
+        ? `„${season.name}“ archivieren? Berechnete Stände werden eingefroren und die Saison schreibgeschützt. Nicht ausgetragene Wettbewerbe bleiben leer.`
+        : `„${season.name}“ wieder öffnen? Der eingefrorene Archivstand wird entfernt und bei erneuter Archivierung neu erstellt.`)) return;
+    event.target.disabled = true;
+    try {
+        let snapshot = null, report = null;
+        if (archive) {
+            const response = await fetch(`${baseUrl}/rest/v1/rpc/msc_public_live?p_season=${encodeURIComponent(season.id)}`,
+                { headers: headers(), cache: "no-store" });
+            snapshot = await responseJson(response);
+            report = window.MSCPublicModel.archive(snapshot);
+        }
+        const response = await fetch(`${baseUrl}/rest/v1/rpc/msc_archive_season`, {
+            method: "POST", headers: headers(await auth.accessToken()),
+            body: JSON.stringify({ p_id: season.id, p_revision: season.revision, p_archive: archive,
+                p_snapshot: snapshot, p_report: report })
+        });
+        await responseJson(response);
+        await refresh();
+        message(archive ? "Saison archiviert." : "Saison wieder zur Bearbeitung geöffnet.");
+    } catch (error) {
+        message(`Saisonstatus nicht geändert: ${error.message}`, true);
+    } finally {
+        event.target.disabled = !online;
     }
 });
 
@@ -540,7 +592,8 @@ window.addEventListener("hashchange", () => {
     changeSection();
 });
 window.MSCAdmin = {
-    state: () => ({ records, seasons, selectedSeason, liveJumps, scoringRules, session, online, current }),
+    state: () => ({ records, seasons, selectedSeason, liveJumps, scoringRules, session: canEdit() ? session : null,
+        archived: isArchived(), online, current }),
     async request(name, payload) {
         const response = await fetch(`${baseUrl}/rest/v1/rpc/${name}`, {
             method: "POST", headers: headers(await auth.accessToken()), body: JSON.stringify(payload)

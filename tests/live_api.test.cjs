@@ -20,12 +20,13 @@ test("public API returns computed competition, standings and provisional bonuses
             round_number: 1, data: { mode: "manual", points: 120 } }]
     };
     let handler;
+    let activeSnapshot = snapshot;
     const context = { console, URL, URLSearchParams, Request, Response,
         Deno: { env: { get: (name) => name === "SUPABASE_URL" ? "https://example.test" : "public-key" },
             serve: (fn) => { handler = fn; } },
         fetch: async (url) => {
-            assert.match(url, /rpc\/msc_public_live/);
-            return Response.json(snapshot);
+            assert.match(url, /rpc\/msc_public_season_snapshot/);
+            return Response.json(activeSnapshot);
         } };
     vm.createContext(context);
     vm.runInContext(readFileSync("js/scoring.js", "utf8"), context);
@@ -38,6 +39,12 @@ test("public API returns computed competition, standings and provisional bonuses
     assert.equal(json.competition.results[0].points, 120);
     assert.equal(json.rankings.individual[0].points, 140);
     assert.equal(json.rankings.individual[0].name, "Anna");
+    const report = context.MSCPublicModel.archive(snapshot);
+    activeSnapshot = { ...snapshot, archived_at: "2028-01-01T00:00:00Z", archive_report: report,
+        season_jumps: [] };
+    const archived = await (await handler(new Request(`https://example.test/live-standings?season=2026%2F27&event=${eventId}`))).json();
+    assert.equal(archived.archived_at, "2028-01-01T00:00:00Z");
+    assert.equal(archived.competition.results[0].points, 120);
     assert.equal((await handler(new Request("https://example.test/live-standings"))).status, 400);
     assert.equal((await handler(new Request("https://example.test/live-standings?season=2026%2F27", { method: "POST" }))).status, 405);
 });

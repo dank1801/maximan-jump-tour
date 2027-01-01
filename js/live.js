@@ -688,6 +688,9 @@ window.MSCLive = (() => {
         activeEvent = $("live-event").value;
         $("live-content").hidden = !activeEvent;
         $("live-login-hint").hidden = Boolean(state().session);
+        $("live-login-hint").textContent = state().archived
+            ? "Archivierte Saison: Zum Bearbeiten zuerst wieder öffnen."
+            : "Zum Erfassen von Sprüngen oben über „MSC-Anmeldung“ anmelden. Die Ranglisten sind öffentlich sichtbar.";
         const nominations = scoring.nominationsForEvent(state().records, state().scoringRules, activeEvent);
         $("live-nominations").textContent = activeEvent
             ? `${nominations.length} gemeldete Athleten (★); direkte Wettbewerbsmeldungen und automatische Tourmeldungen werden berücksichtigt.`
@@ -769,6 +772,7 @@ window.MSCLive = (() => {
     function renderRules() {
         $("rules-editor").hidden = !state().session || !state().online;
         $("rules-public-note").hidden = Boolean(state().session);
+        $("rules-public-note").textContent = state().archived ? "Archivierte Saison: Zum Bearbeiten zuerst wieder öffnen." : "Zum Bearbeiten der Regeln anmelden.";
         fillSelect("rules-event", eventRows(), selectedRuleEvent, "Wettbewerb auswählen");
         fillSelect("rules-tour", tourRows(), selectedRuleTour, "Tour auswählen");
         if (!dirtyRuleForms.has("season-rules-form")) loadSeasonRules();

@@ -157,7 +157,7 @@ test("the public administration restores login but reports a denied admin write"
     }
     const ids = ["status", "message", "section-title", "section-description", "table-head", "table-body",
         "editor", "form-title", "fields", "login-link", "auth-user", "logout", "auth-note", "cancel", "record-form",
-        "season-select", "season-manager", "season-form", "workspace", "live-workspace", "rules-workspace",
+        "season-select", "season-manager", "season-form", "season-state", "season-archive", "workspace", "live-workspace", "rules-workspace",
         "overview-workspace", "page-title", "page-description", "overview-events", "overview-tours", "overview-teams",
         "overview-athletes", "table-search", "table-count"];
     ids.forEach((id) => { elements[id] = element(); });
@@ -193,6 +193,13 @@ test("the public administration restores login but reports a denied admin write"
     assert.equal(body.p_world_cup, false);
     assert.equal(body.p_rule_revision, 7);
     assert.equal(Object.hasOwn(body.p_data, "worldCup"), false);
+    vm.runInContext('seasons[0].archived_at = "2028-01-01"; renderAuth();', p.context);
+    assert.equal(p.window.MSCAdmin.state().session, null);
+    assert.equal(p.window.MSCAdmin.state().archived, true);
+    assert.equal(elements.editor.hidden, true);
+    assert.match(elements["season-state"].textContent, /Archivierte Saison/);
+    vm.runInContext("seasons[0].archived_at = null; renderAuth();", p.context);
+    assert.ok(p.window.MSCAdmin.state().session);
     await elements.logout.handlers.click();
     assert.equal(elements["login-link"].hidden, false);
     assert.equal(elements.editor.hidden, true);
@@ -216,7 +223,7 @@ test("nominations distinguish an individual competition from a tour and suggest 
     }
     const ids = ["status", "message", "section-title", "section-description", "table-head", "table-body",
         "editor", "form-title", "fields", "login-link", "auth-user", "logout", "auth-note", "cancel", "record-form",
-        "season-select", "season-manager", "season-form", "workspace", "live-workspace", "rules-workspace",
+        "season-select", "season-manager", "season-form", "season-state", "season-archive", "workspace", "live-workspace", "rules-workspace",
         "overview-workspace", "page-title", "page-description", "overview-events", "overview-tours", "overview-teams",
         "overview-athletes", "table-search", "table-count"];
     ids.forEach((id) => { elements[id] = element(); });
@@ -291,7 +298,7 @@ test("successful refresh in the live section does not try to build a record edit
     }
     for (const id of ["status", "message", "section-title", "section-description", "table-head", "table-body",
         "editor", "form-title", "fields", "login-link", "auth-user", "logout", "auth-note", "cancel", "record-form",
-        "season-select", "season-manager", "season-form", "workspace", "live-workspace", "rules-workspace",
+        "season-select", "season-manager", "season-form", "season-state", "season-archive", "workspace", "live-workspace", "rules-workspace",
         "overview-workspace", "page-title", "page-description", "overview-events", "overview-tours", "overview-teams",
         "overview-athletes", "table-search", "table-count"]) elements[id] = element();
     p.context.document = { getElementById: (id) => elements[id], createElement: element, querySelectorAll: () => [] };
