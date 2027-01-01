@@ -152,7 +152,7 @@ test("the public administration restores login but reports a denied admin write"
             append(...children) { this.children.push(...children); },
             replaceChildren(...children) { this.children = children; },
             scrollIntoView() {},
-            classList: { toggle() {} }
+            classList: { toggle() {}, add() {} }
         };
     }
     const ids = ["status", "message", "section-title", "section-description", "table-head", "table-body",
@@ -179,6 +179,20 @@ test("the public administration restores login but reports a denied admin write"
     await elements["record-form"].handlers.submit({ preventDefault() {}, submitter: { disabled: false } });
     assert.match(elements.message.textContent, /Nicht gespeichert: Admin access required/);
     assert.equal(requests.find((r) => r.url.includes("/rest/v1/rpc/")).options.headers.Authorization, "Bearer access");
+    vm.runInContext(`current = "events";
+        records = [{ id: "ev", kind: "events", revision: 3, data: {
+            name: "Cup", tour: "", format: "Einzel", hill: "", date: "", rules: ""
+        }}];
+        scoringRules = [{ id: "rule", revision: 7, scope: "event", target_id: "ev", data: { worldCup: false } }];
+        buildForm(records[0]);`, p.context);
+    assert.equal(elements["field-worldCup"].checked, false);
+    await elements["record-form"].handlers.submit({ preventDefault() {}, submitter: { disabled: false } });
+    const request = requests.filter((r) => r.url.includes("/rest/v1/rpc/")).at(-1);
+    assert.match(request.url, /msc_manage_record_with_worldcup/);
+    const body = JSON.parse(request.options.body);
+    assert.equal(body.p_world_cup, false);
+    assert.equal(body.p_rule_revision, 7);
+    assert.equal(Object.hasOwn(body.p_data, "worldCup"), false);
     await elements.logout.handlers.click();
     assert.equal(elements["login-link"].hidden, false);
     assert.equal(elements.editor.hidden, true);
@@ -243,16 +257,16 @@ test("nominations distinguish an individual competition from a tour and suggest 
     assert.equal(elements["table-count"].textContent, "1 von 2 Einträgen");
     assert.equal(elements["table-body"].children.length, 1);
     assert.equal(elements["table-body"].children[0].children[0].textContent, "Pünki Seven");
-    assert.equal(elements["table-body"].children[0].children[5].children[0].tagName, "DETAILS");
-    assert.equal(elements["table-body"].children[0].children.length, 6);
+    assert.equal(elements["table-body"].children[0].children[6].children[0].tagName, "DETAILS");
+    assert.equal(elements["table-body"].children[0].children.length, 7);
     const row = elements["table-body"].children[0];
     vm.runInContext("renderTable()", p.context);
     assert.equal(elements["table-body"].children[0], row);
-    const details = row.children[5].children[0];
+    const details = row.children[6].children[0];
     details.open = true;
     details.handlers.toggle();
     vm.runInContext('records[0].data.name = "Anderes Team"; renderTable()', p.context);
-    assert.equal(elements["table-body"].children[0].children[5].children[0].open, true);
+    assert.equal(elements["table-body"].children[0].children[6].children[0].open, true);
 });
 
 test("successful refresh in the live section does not try to build a record editor", async () => {

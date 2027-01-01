@@ -333,6 +333,7 @@
             const isTeam = isTeamEvent(event);
             const tour = tours.find((item) => item.id === event.tour);
             if (event.tour && !tour) throw new Error("Die Serie eines Wettbewerbs fehlt.");
+            const worldCupEvent = event.worldCup !== false && tour?.worldCup !== false;
             if (event.rankingMode === "knockout" && !result.complete) {
                 if (result.entries.length || result.qualification?.length) {
                     warnings.push(`${event.id}: K.-o.-Ergebnis unvollständig; keine Wertungspunkte vergeben. ${result.errors.join(" ")}`);
@@ -349,14 +350,14 @@
                     (entry.rank === 1 ? number(event.winnerBonus, "Siegerbonus") : 0));
                 if (event.block) add(blocks.get(event.block)[isTeam ? "team" : "individual"], entry.id, award);
                 if (isTeam) {
-                    if (event.countTeam) add(team, entry.id, award);
+                    if (worldCupEvent && event.countTeam) add(team, entry.id, award);
                     if (tour?.teamSeries) add(seriesTeams.get(tour.id), entry.id, award);
                     if (tour?.teamMode === "split") {
                         if (!entry.members.length) throw new Error("Teilnehmende Athleten für die Punkteverteilung fehlen.");
                         for (const athlete of entry.members) add(series.get(tour.id), athlete, award / entry.members.length);
                     }
                 } else {
-                    if (event.countWorldCup) add(individual, entry.id, award);
+                    if (worldCupEvent && event.countWorldCup) add(individual, entry.id, award);
                     if (tour) add(series.get(tour.id), entry.id, tour.individualMode === "jump" ? entry.points : award);
                 }
             }
@@ -367,6 +368,10 @@
                 throw new Error("Ungültige Serienregel.");
             }
             const tourEvents = events.filter((event) => event.tour === tour.id);
+            const worldCupTour = tour.worldCup !== false && tourEvents.every((event) => event.worldCup !== false);
+            if (tour.worldCup !== false && tourEvents.some((event) => event.worldCup === false)) {
+                warnings.push(`${tour.id}: Weltcup-Serienboni werden nicht vergeben, solange die Tour unabhängige Wettbewerbe enthält.`);
+            }
             const complete = tourEvents.length > 0 && tourEvents.every((event) =>
                 event.final && results.get(event.id).complete !== false && results.get(event.id).entries.length > 0);
             if (tourEvents.some((event) => event.final && !results.get(event.id).entries.length)) {
@@ -380,7 +385,7 @@
                 if (winners.length === 1) {
                     const bonus = number(tour.momentum.points, "Finalbonus");
                     add(points, winners[0].id, bonus);
-                    add(individual, winners[0].id, bonus);
+                    if (worldCupTour) add(individual, winners[0].id, bonus);
                 } else if (winners.length > 1) warnings.push(`${tour.id}: Finalbonus bei Gleichstand offen.`);
             }
             if (complete && tour.mastery) {
@@ -397,7 +402,7 @@
                 for (const athlete of eligible) {
                     const bonus = number(tour.mastery.points, "Mastery-Bonus");
                     add(points, athlete, bonus);
-                    add(individual, athlete, bonus);
+                    if (worldCupTour) add(individual, athlete, bonus);
                 }
             }
             if (complete && tour.power) {
@@ -465,13 +470,13 @@
                 if (winners.length === 1) {
                     const bonus = number(tour.power.points, "Pünki-Power-Bonus");
                     if (tour.power.series) add(points, winners[0].id, bonus);
-                    if (tour.power.worldCup) add(individual, winners[0].id, bonus);
+                    if (tour.power.worldCup && worldCupTour) add(individual, winners[0].id, bonus);
                 } else if (winners.length > 1) warnings.push(`${tour.id}: Pünki Power nach Gleichstand offen; Losentscheid erforderlich.`);
             }
             const ranked = rankSeason([...points].map(([id, value]) => ({ id, points: value })),
                 tourEvents, results, warnings, tour.id, tour.tieDecisions || [], pendingTies, complete);
             tourStandings.set(tour.id, ranked);
-            if (complete) {
+            if (complete && worldCupTour) {
                 for (const entry of ranked) {
                     if (ranked.filter((other) => other.rank === entry.rank).length > 1) {
                         warnings.push(`${tour.id}: Serienbonus für einen ungeklärten Gleichstand bleibt offen.`);
@@ -482,6 +487,8 @@
                 }
             }
         }
+        const worldCupEvents = events.filter((event) => event.worldCup !== false && event.countWorldCup &&
+            tours.find((tour) => tour.id === event.tour)?.worldCup !== false);
         return {
             results, tourStandings,
             tourTeamStandings: new Map([...seriesTeams].map(([id, points]) =>
@@ -490,9 +497,9 @@
                 individual: rank([...standings.individual].map(([id, points]) => ({ id, points }))),
                 team: rank([...standings.team].map(([id, points]) => ({ id, points })))
             }])),
-            individual: rankSeason([...individual].map(([id, points]) => ({ id, points })), events, results, warnings,
+            individual: rankSeason([...individual].map(([id, points]) => ({ id, points })), worldCupEvents, results, warnings,
                 "Weltcup", season.tieDecisions || [], pendingTies,
-                events.length > 0 && events.every((event) => event.final && results.get(event.id).complete !== false &&
+                worldCupEvents.length > 0 && worldCupEvents.every((event) => event.final && results.get(event.id).complete !== false &&
                     results.get(event.id).entries.length > 0)),
             team: rank([...team].map(([id, points]) => ({ id, points }))),
             provisional: events.some((event) => !event.final),

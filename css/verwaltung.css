@@ -81,6 +81,10 @@ body { background: #0a1021; }
 .nomination-grid label { padding: 10px; border: 1px solid #344463; border-radius: 10px; background: #17243b; cursor: pointer; }
 .nomination-grid input { width: 18px; height: 18px; accent-color: #7d9fff; }
 fieldset { margin-top: 18px; border: 1px solid #344463; border-radius: 12px; }
+.checkbox-field { grid-template-columns: auto 1fr; align-items: center; justify-content: start; }
+.checkbox-field input { grid-column: 1; grid-row: 1; width: 20px; height: 20px; margin: 0; accent-color: #7d9fff; }
+.checkbox-field label { grid-column: 2; grid-row: 1; }
+.checkbox-field small { grid-column: 1 / -1; color: #b6c4df; line-height: 1.4; }
 select option { color: #fff; background: #1d2b48; }
 :focus-visible { outline: 3px solid #9db8ff; outline-offset: 3px; }
 @media (max-width: 860px) {

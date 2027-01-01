@@ -76,12 +76,14 @@ window.MSCLive = (() => {
     function eventSettings(event) {
         const own = eventRule(event.id);
         const tour = event.data.tour ? tourRule(event.data.tour) : {};
+        const worldCup = own.worldCup !== false && tour.worldCup !== false;
         const resultType = own.resultType || (event.data.format === "Sonstiges" ? "Einzel" : event.data.format);
         const isTeam = ["Team", "Super-Team"].includes(resultType);
         return {
             multiplier: own.multiplier ?? 1, winnerBonus: own.winnerBonus ?? 0,
-            resultType, countWorldCup: own.countWorldCup ?? (!isTeam && event.data.format !== "Sonstiges"),
-            countTeam: own.countTeam ?? (isTeam && tour.teamOverall !== false),
+            resultType, worldCup,
+            countWorldCup: worldCup && (own.countWorldCup ?? (!isTeam && event.data.format !== "Sonstiges")),
+            countTeam: worldCup && (own.countTeam ?? (isTeam && tour.teamOverall !== false)),
             final: own.final ?? false, pointsTable: own.pointsTable || null,
             hill: own.hill || {}, block: own.block || "", rankingMode: own.rankingMode || "standard",
             knockoutWinners: own.knockoutWinners || {}, qualificationDecision: own.qualificationDecision || null,
@@ -109,7 +111,7 @@ window.MSCLive = (() => {
         });
         const tours = byKind("tours").map((record) => {
             const config = tourRule(record.id);
-            return { id: record.id, individualMode: config.individualMode || "rank",
+            return { id: record.id, worldCup: config.worldCup !== false, individualMode: config.individualMode || "rank",
                 teamMode: config.teamMode || "none", bonusTable: config.bonusTable || [],
                 momentum: config.momentum || null, mastery: config.mastery || null, power: config.power || null,
                 tieDecisions: config.tieDecisions || [], teamSeries: Boolean(config.teamSeries) };
@@ -475,6 +477,10 @@ window.MSCLive = (() => {
         $("live-nominations").textContent = activeEvent
             ? `${nominations.length} gemeldete Athleten (★); direkte Wettbewerbsmeldungen und automatische Tourmeldungen werden berücksichtigt.`
             : "";
+        const competition = selectedEvent(activeEvent);
+        if (competition && !eventSettings(competition).worldCup) {
+            $("live-nominations").textContent += " Dieser Wettbewerb zählt nicht zum Weltcup.";
+        }
         fillSelect("jump-athlete", athleteRows(nominations), $("jump-athlete").value, "Athlet auswählen");
         fillSelect("jump-team", teamRows(), $("jump-team").value, "Team auswählen");
         $("live-entry").hidden = !state().session || !state().online || !activeEvent;
@@ -512,8 +518,10 @@ window.MSCLive = (() => {
         $("rules-base").value = config.hill.base ?? "";
         $("rules-meter").value = config.hill.perMeter ?? "";
         $("rules-final").checked = Boolean(config.final);
-        $("rules-worldcup-count").checked = Boolean(config.countWorldCup);
-        $("rules-team-count").checked = Boolean(config.countTeam);
+        const own = event ? eventRule(event.id) : {};
+        const isTeam = ["Team", "Super-Team"].includes(config.resultType);
+        $("rules-worldcup-count").checked = own.countWorldCup ?? (!isTeam && event?.data.format !== "Sonstiges");
+        $("rules-team-count").checked = own.countTeam ?? (isTeam && (!event?.data.tour || tourRule(event.data.tour).teamOverall !== false));
         ruleVersions.event = snapshotRule("event", selectedRuleEvent);
     }
     function loadTourRules() {

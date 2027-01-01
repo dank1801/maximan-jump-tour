@@ -11,12 +11,13 @@ const schemas = {
     },
     tours: {
         title: "Touren & Sonderregeln", description: "Touren anlegen; berechenbare Regeln werden unter „Punkte & Regeln“ gepflegt.",
-        fields: [["name", "Tourname", "text", true], ["rules", "Regeln und offene Entscheidungen", "textarea"]]
+        fields: [["name", "Tourname", "text", true], ["worldCup", "Weltcup", "worldCup"],
+            ["rules", "Regeln und offene Entscheidungen", "textarea"]]
     },
     events: {
         title: "Wettbewerbe", description: "Einzel-, Team- und Super-Team-Wettbewerbe einer Tour zuordnen oder einzeln anlegen.",
         fields: [["name", "Wettbewerb", "text", true], ["tour", "Tour", "tours"],
-            ["format", "Format", "format", true], ["hill", "Schanze / HS", "text"],
+            ["format", "Format", "format", true], ["worldCup", "Weltcup", "worldCup"], ["hill", "Schanze / HS", "text"],
             ["date", "Datum", "date"], ["rules", "Sonderregeln", "textarea"]]
     },
     nominations: {
@@ -72,6 +73,20 @@ function display(field, value) {
     return value || "–";
 }
 
+function recordRule(item) {
+    const scope = item?.kind === "events" ? "event" : item?.kind === "tours" ? "tour" : null;
+    return scope ? scoringRules.find((rule) => rule.scope === scope && rule.target_id === item.id) : null;
+}
+
+function fieldValue(item, field) {
+    if (field !== "worldCup") return item.data[field];
+    if (item.kind === "events" && item.data.tour) {
+        const tour = records.find((record) => record.kind === "tours" && record.id === item.data.tour);
+        if (recordRule(tour)?.data.worldCup === false) return "Nein (Tour unabhängig)";
+    }
+    return recordRule(item)?.data.worldCup !== false;
+}
+
 function cell(row, value, heading = false) {
     const element = document.createElement(heading ? "th" : "td");
     element.textContent = value;
@@ -82,7 +97,7 @@ function renderTable() {
     const schema = schemas[current];
     if (!schema) return;
     const query = $("table-search").value.trim().toLocaleLowerCase("de");
-    const fingerprint = JSON.stringify([current, query, records, Boolean(session), online]);
+    const fingerprint = JSON.stringify([current, query, records, scoringRules, Boolean(session), online]);
     if (fingerprint === tableFingerprint) return;
     tableFingerprint = fingerprint;
     $("section-title").textContent = schema.title;
@@ -95,7 +110,7 @@ function renderTable() {
     body.replaceChildren();
     const allItems = records.filter((r) => r.kind === current);
     const items = allItems.filter((item) => schema.fields.some(([field]) =>
-        String(display(field, item.data[field])).toLocaleLowerCase("de").includes(query)));
+        String(display(field, fieldValue(item, field))).toLocaleLowerCase("de").includes(query)));
     if (current === "results" || current === "standings") {
         items.sort((a, b) => (a.data.classification || a.data.event).localeCompare(b.data.classification || b.data.event) ||
             Number(a.data.rank) - Number(b.data.rank));
@@ -114,7 +129,7 @@ function renderTable() {
     for (const item of items) {
         const row = document.createElement("tr");
         schema.fields.forEach(([field]) => {
-            const value = display(field, item.data[field]);
+            const value = display(field, fieldValue(item, field));
             if (field !== "rules" || value.length < 100) return cell(row, value);
             const column = document.createElement("td");
             const details = document.createElement("details");
@@ -155,7 +170,8 @@ function renderTable() {
 }
 
 function buildForm(item = null) {
-    editing = item ? { id: item.id, revision: item.revision, kind: item.kind } : null;
+    editing = item ? { id: item.id, revision: item.revision, kind: item.kind,
+        ruleRevision: recordRule(item)?.revision ?? null } : null;
     dirty = false;
     $("form-title").textContent = item ? "Eintrag bearbeiten" : "Eintrag anlegen";
     const fields = $("fields");
@@ -189,7 +205,7 @@ function buildForm(item = null) {
             }
         } else {
             input = document.createElement(type === "textarea" ? "textarea" : "input");
-            if (input.tagName === "INPUT") input.type = type;
+            if (input.tagName === "INPUT") input.type = type === "worldCup" ? "checkbox" : type;
             if (type === "number") input.step = name === "rank" ? "1" : "any";
             if (name === "rank") input.min = "1";
         }
@@ -197,9 +213,18 @@ function buildForm(item = null) {
         input.name = name;
         wrapper.id = `wrapper-${name}`;
         input.required = Boolean(required);
-        if (type === "checkbox") input.checked = item?.data[name] ?? false;
+        if (type === "worldCup") input.checked = recordRule(item)?.data.worldCup !== false;
+        else if (type === "checkbox") input.checked = item?.data[name] ?? false;
         else if (item) input.value = item.data[name];
         wrapper.append(caption, input);
+        if (type === "worldCup") {
+            wrapper.classList.add("checkbox-field");
+            const hint = document.createElement("small");
+            hint.textContent = current === "tours"
+                ? "Ohne Haken zählen diese Tour und alle zugeordneten Wettbewerbe nicht zum Weltcup."
+                : "Ohne Haken zählt dieser Wettbewerb nicht zu den Weltcupwertungen. Eine unabhängige Tour schließt alle ihre Wettbewerbe aus.";
+            wrapper.appendChild(hint);
+        }
         fields.appendChild(wrapper);
     }
     if (current === "nominations") {
@@ -340,12 +365,18 @@ async function write(method, payload) {
         }
         throw error;
     }
-    const response = await fetch(`${baseUrl}/rest/v1/rpc/msc_manage_record`, {
+    const withWorldCup = ["events", "tours"].includes(payload.kind);
+    const parameters = {
+        p_kind: payload.kind, p_id: payload.id || null, p_revision: payload.revision || null,
+        p_data: payload.data || null, p_delete: method === "DELETE", p_season: selectedSeason
+    };
+    if (withWorldCup) {
+        parameters.p_world_cup = payload.worldCup ?? null;
+        parameters.p_rule_revision = payload.ruleRevision ?? null;
+    }
+    const response = await fetch(`${baseUrl}/rest/v1/rpc/${withWorldCup ? "msc_manage_record_with_worldcup" : "msc_manage_record"}`, {
         method: "POST", headers: headers(access),
-        body: JSON.stringify({
-            p_kind: payload.kind, p_id: payload.id || null, p_revision: payload.revision || null,
-            p_data: payload.data || null, p_delete: method === "DELETE", p_season: selectedSeason
-        })
+        body: JSON.stringify(parameters)
     });
     await responseJson(response);
     await refresh();
@@ -466,13 +497,15 @@ $("record-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const data = {};
     for (const [name, , type] of schemas[current].fields) {
+        if (type === "worldCup") continue;
         const input = $(`field-${name}`);
         data[name] = type === "checkbox" ? input.checked : input.disabled ? "" : input.value.trim();
     }
     const button = event.submitter;
     button.disabled = true;
     try {
-        await write("POST", { kind: current, ...(editing || {}), data });
+        await write("POST", { kind: current, ...(editing || {}), data,
+            ...(["events", "tours"].includes(current) ? { worldCup: $("field-worldCup").checked } : {}) });
         buildForm();
         $("editor").open = false;
         message("Gespeichert.");
@@ -485,7 +518,8 @@ $("record-form").addEventListener("submit", async (event) => {
 async function remove(item) {
     if (!confirm("Diesen Eintrag wirklich löschen?")) return;
     try {
-        await write("DELETE", { kind: item.kind, id: item.id, revision: item.revision });
+        await write("DELETE", { kind: item.kind, id: item.id, revision: item.revision,
+            ruleRevision: recordRule(item)?.revision ?? null });
         if (editing?.id === item.id) buildForm();
         message("Eintrag gelöscht.");
     } catch (error) {

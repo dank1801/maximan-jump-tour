@@ -58,6 +58,53 @@ test("live standings use editable point tables, team splitting and only award fi
     assert.deepEqual(final.individual.map((s) => [s.id, s.points]), [["a", 155], ["b", 112]]);
 });
 
+test("independent tours keep their own results and bonuses without affecting either world cup", () => {
+    const tour = { id: "t", worldCup: false, individualMode: "rank", teamMode: "split",
+        bonusTable: [40], momentum: { event: "i", points: 15 },
+        mastery: { rank: 1, points: 20 }, power: { points: 18, series: true, worldCup: true } };
+    const base = { tour: "t", worldCup: true, pointsTable: [100], multiplier: 1, winnerBonus: 0, final: true };
+    const events = [
+        { ...base, id: "i", format: "Einzel", countWorldCup: true },
+        { ...base, id: "team", format: "Team", countTeam: true }
+    ];
+    const jumps = [
+        { event: "i", athlete: "a", round: 1, mode: "manual", points: 120 },
+        { event: "team", athlete: "a", team: "club", round: 1, mode: "manual", points: 110 }
+    ];
+    const result = calculateStandings({ events, tours: [tour], jumps });
+    assert.deepEqual(result.individual, []);
+    assert.deepEqual(result.team, []);
+    assert.deepEqual(result.tourStandings.get("t").map((entry) => [entry.id, entry.points]), [["a", 253]]);
+    assert.equal(result.results.get("i").entries[0].id, "a");
+});
+
+test("independent competitions do not affect world cup totals, tie-breaks or tour bonuses", () => {
+    const common = { pointsTable: [100, 80], multiplier: 1, winnerBonus: 0, final: true,
+        format: "Einzel", countWorldCup: true, hillType: "large", finalissimo: false };
+    const events = [
+        { ...common, id: "wc", tour: "", worldCup: true },
+        { ...common, id: "ind", tour: "t", worldCup: false },
+        { ...common, id: "team", tour: "", worldCup: false, format: "Team", countTeam: true }
+    ];
+    const tour = { id: "t", worldCup: true, individualMode: "rank", teamMode: "none", bonusTable: [40] };
+    const jumps = [
+        { event: "wc", athlete: "a", round: 1, mode: "manual", points: 100 },
+        { event: "wc", athlete: "b", round: 1, mode: "manual", points: 100 },
+        { event: "ind", athlete: "a", round: 1, mode: "manual", points: 120 },
+        { event: "ind", athlete: "b", round: 1, mode: "manual", points: 110 },
+        { event: "team", athlete: "a", team: "club", round: 1, mode: "manual", points: 120 }
+    ];
+    const result = calculateStandings({ events, tours: [tour], jumps });
+    assert.deepEqual(result.individual.map(({ id, points, rank }) => [id, points, rank]),
+        [["a", 100, 1], ["b", 100, 1]]);
+    assert.deepEqual(result.team, []);
+    assert.equal(result.tourStandings.get("t")[0].points, 100);
+    assert.match(result.warnings.join(" "), /Weltcup-Serienboni werden nicht vergeben/);
+    events[1].final = false;
+    const withUnfinishedIndependent = calculateStandings({ events, tours: [tour], jumps });
+    assert.ok(withUnfinishedIndependent.pendingTies.some((tie) => tie.label === "Weltcup"));
+});
+
 test("mastery uses the team rank only for athletes who actually participated", () => {
     const common = { tour: "tour", pointsTable: [100, 80], multiplier: 1, winnerBonus: 0, final: true };
     const events = [{ ...common, id: "e1", format: "Einzel" }, { ...common, id: "e2", format: "Team" }];
