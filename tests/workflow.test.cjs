@@ -8,6 +8,20 @@ const standings = [{ id: "a", rank: 1 }, { id: "b", rank: 2 }, { id: "c", rank: 
 const jump = (athlete, round, points, revision = 1) =>
     ({ id: `${athlete}${round}`, revision, event: "e", athlete, team: "t", round, mode: "manual", points });
 
+test("regular individual defaults qualify all 49 athletes and advance 40 then 25", () => {
+    const entries = Array.from({ length: 49 }, (_, index) => ({ athlete: `a${index + 1}`, team: "t" }));
+    const scores = entries.map((entry, index) => ({ id: entry.athlete, rank: index + 1 }));
+    const q = plan({ event, nominations: entries, jumps: [], stage: 0, standings: scores });
+    assert.equal(q.order.length, 49);
+    const jumps = entries.map((entry, index) => jump(entry.athlete, 0, 200 - index));
+    const first = plan({ event, nominations: entries, jumps, stage: 1, standings: scores });
+    assert.equal(first.order.length, 40);
+    for (const [index, athlete] of first.order.entries()) jumps.push(jump(athlete, 1, 200 - index));
+    const second = plan({ event, nominations: entries, jumps, stage: 2, standings: scores });
+    assert.equal(second.order.length, 25);
+    assert.equal(second.blocked, false);
+});
+
 test("qualification and first round use reverse standings and seeded athletes", () => {
     const config = { seeded: 1, qualifiers: 2, finalists: 2 };
     const q = plan({ event, config, nominations, jumps: [], stage: 0, standings });

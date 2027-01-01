@@ -1,0 +1,2 @@
+[functions.live-standings]
+verify_jwt = false

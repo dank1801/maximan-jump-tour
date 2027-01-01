@@ -118,7 +118,8 @@
             const inherited = automatic && data.target === "tour" && data.tour === tour;
             if (!direct && !inherited) continue;
             if (!selected.has(data.athlete) || direct) {
-                selected.set(data.athlete, { athlete: data.athlete, team: data.team, order: data.order || "", source: direct ? "event" : "tour" });
+                selected.set(data.athlete, { athlete: data.athlete, team: data.team, order: data.order || "",
+                    note: data.note || "", source: direct ? "event" : "tour" });
             }
         }
         return [...selected.values()];

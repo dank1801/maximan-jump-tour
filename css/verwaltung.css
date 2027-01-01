@@ -79,6 +79,8 @@ body { background: #0a1021; }
 .live-picker p { margin: 0; font-size: .85rem; flex: 1 1 240px; }
 .live-stage .editor, .live-card { background: #17243b; border-color: #344463; }
 .nomination-grid label { padding: 10px; border: 1px solid #344463; border-radius: 10px; background: #17243b; cursor: pointer; }
+.nomination-team { min-width: 0; align-self: start; display: grid; gap: 7px; }
+.nomination-team h4 { margin: 4px 0 6px; color: #c9d9ff; }
 .nomination-grid input { width: 18px; height: 18px; accent-color: #7d9fff; }
 .workflow-order-row { display: flex; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid #344463; }
 .workflow-order-row label { display: flex; align-items: center; gap: 10px; flex: 1; }

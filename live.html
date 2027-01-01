@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="de">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Aktuelle Ergebnisse der Maximan Jump Tour">
+    <title>Live-Ergebnisse – Maximan Jump Tour</title>
+    <link rel="stylesheet" href="css/public-live.css">
+</head>
+<body>
+    <header class="topbar"><a href="index.html">MAXIMAN JUMP TOUR</a><nav><a href="index.html">Startseite</a><a href="verwaltung.html#live">Verwaltung</a></nav></header>
+    <main>
+        <div class="hero"><p class="eyebrow"><span class="live-dot"></span> LIVE CENTER</p>
+            <h1>Jeder Sprung.<br><span>Jeder Moment.</span></h1>
+            <p>Ergebnisse und Zwischenstände direkt aus dem Wettkampf.</p>
+        </div>
+        <section class="picker" aria-label="Wettbewerb auswählen">
+            <label>Saison<select id="season"></select></label>
+            <label>Wettbewerb<select id="event"></select></label>
+            <p id="status" role="status">Verbindung wird hergestellt …</p>
+        </section>
+        <section class="event-heading"><div><p class="eyebrow">WETTBEWERB</p><h2 id="event-name">Bitte auswählen</h2><p id="event-details"></p></div><span id="event-state" class="badge">VORLÄUFIG</span></section>
+        <p id="warning" class="warning" role="status" hidden></p>
+        <div class="results-grid">
+            <section class="card"><div class="card-heading"><h3>Wettkampfergebnis</h3><span id="result-label">Zwischenstand</span></div>
+                <div class="table-wrap"><table><thead><tr><th>Platz</th><th>Springer / Team</th><th>Punkte</th></tr></thead><tbody id="results"></tbody></table></div>
+                <p id="result-empty" class="empty">Noch keine Wettkampfsprünge erfasst.</p></section>
+            <section class="card"><div class="card-heading"><h3>Qualifikation</h3><span>Ein Sprung</span></div>
+                <div class="table-wrap"><table><thead><tr><th>Platz</th><th>Springer</th><th>Punkte</th></tr></thead><tbody id="qualification"></tbody></table></div>
+                <p id="qualification-empty" class="empty">Noch keine Qualifikationssprünge erfasst.</p></section>
+        </div>
+        <div class="section-title"><p class="eyebrow">DIE SAISON IM BLICK</p><h2>Aktuelle Wertungen</h2><p>Bei laufendem Wettbewerb einschließlich vorläufiger Serienboni.</p></div>
+        <div class="results-grid">
+            <section class="card"><div class="card-heading"><h3>Einzelweltcup</h3><span>Live-Hochrechnung</span></div>
+                <div class="table-wrap"><table><thead><tr><th>Platz</th><th>Springer</th><th>Punkte</th></tr></thead><tbody id="individual-ranking"></tbody></table></div>
+                <p id="individual-empty" class="empty">Noch keine Wertungspunkte erfasst.</p></section>
+            <section class="card"><div class="card-heading"><h3>Teamweltcup</h3><span>Live-Hochrechnung</span></div>
+                <div class="table-wrap"><table><thead><tr><th>Platz</th><th>Team</th><th>Punkte</th></tr></thead><tbody id="team-ranking"></tbody></table></div>
+                <p id="team-empty" class="empty">Noch keine Wertungspunkte erfasst.</p></section>
+        </div>
+        <div id="tour-rankings" class="results-grid tour-rankings"></div>
+        <div id="block-rankings" class="results-grid tour-rankings"></div>
+        <section id="historical" class="card tour-rankings" hidden><div class="card-heading"><h3>Archivwertungen</h3><span>Gespeicherte historische Daten</span></div><div id="historical-rankings"></div></section>
+        <section id="manual-results" class="card tour-rankings" hidden><div class="card-heading"><h3>Manuell gespeicherte Ergebnisse</h3><span>Getrennt von den berechneten Live-Ergebnissen</span></div><div id="manual-results-list"></div></section>
+        <details class="api-info"><summary>Öffentliche Live-Daten für eigene Anwendungen</summary>
+            <p>Berechnete Ergebnisse, Weltcup- und Tourwertungen inklusive vorläufiger Boni als öffentliches JSON:</p>
+            <a id="ranking-api-url" target="_blank" rel="noopener noreferrer"></a>
+            <p>Zusätzlich gibt es einen Rohdaten-Endpunkt mit Meldungen und Sprüngen:</p><code id="api-url"></code>
+            <p>Für die Rohdaten den Header <code>apikey</code> mit <code id="api-key"></code> verwenden (öffentlicher Leseschlüssel).</p>
+        </details>
+    </main>
+    <script src="js/supabase-config.js"></script><script src="js/scoring.js?v=7"></script><script src="js/public-model.js?v=1"></script><script src="js/public-live.js?v=1"></script>
+</body>
+</html>

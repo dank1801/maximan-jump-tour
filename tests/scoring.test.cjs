@@ -199,17 +199,17 @@ test("tour nominations apply only to individual events when configured and direc
         { id: "team", kind: "events", data: { tour: "t", format: "Team" } },
         { kind: "nominations", data: { target: "tour", tour: "t", athlete: "a", team: "old" } },
         { kind: "nominations", data: { target: "event", event: "individual", athlete: "a", team: "new" } },
-        { kind: "nominations", data: { target: "tour", tour: "t", athlete: "b", team: "other" } }
+        { kind: "nominations", data: { target: "tour", tour: "t", athlete: "b", team: "other", note: "Wildcard" } }
     ];
     const rules = [{ scope: "tour", target_id: "t", data: { nominationMode: "automatic" } }];
     assert.deepEqual(nominationsForEvent(records, rules, "individual"), [
-        { athlete: "a", team: "new", order: "", source: "event" },
-        { athlete: "b", team: "other", order: "", source: "tour" }
+        { athlete: "a", team: "new", order: "", note: "", source: "event" },
+        { athlete: "b", team: "other", order: "", note: "Wildcard", source: "tour" }
     ]);
     assert.deepEqual(nominationsForEvent(records, rules, "team"), []);
     rules[0].data.nominationMode = "manual";
     assert.deepEqual(nominationsForEvent(records, rules, "individual"),
-        [{ athlete: "a", team: "new", order: "", source: "event" }]);
+        [{ athlete: "a", team: "new", order: "", note: "", source: "event" }]);
 });
 
 test("a final flag without an actual result cannot complete a tour or award bonuses", () => {

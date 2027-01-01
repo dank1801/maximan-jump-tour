@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Wettkampfverwaltung – Maximan Jump Tour</title>
     <link rel="stylesheet" href="msc/portal.css">
-    <link rel="stylesheet" href="css/verwaltung.css?v=6">
+    <link rel="stylesheet" href="css/verwaltung.css?v=7">
 </head>
 <body>
     <div class="portal-shell">
@@ -23,6 +23,7 @@
                 <a href="#scoring-rules">Punkte & Regeln</a><a href="#results">Ergebnisse (manuell)</a>
                 <a href="#standings">Ranglisten (manuell)</a>
                 <span class="nav-label">Weitere Seiten</span>
+                <a href="live.html">Öffentliche Live-Ergebnisse</a>
                 <a href="index.html">Zur Website</a><a href="msc/dashboard.html">MSC-Portal</a>
             </nav>
         </aside>
@@ -78,8 +79,18 @@
                             <fieldset><legend>Athleten auswählen</legend><div id="bulk-athletes" class="nomination-grid"></div></fieldset>
                             <p>Pro Team sind im Teamwettbewerb höchstens vier, im Super-Team höchstens zwei Athleten erlaubt.</p>
                             <p id="bulk-count" aria-live="polite">0 Athleten ausgewählt</p>
-                            <div class="form-actions"><button class="btn" type="submit">Ausgewählte Athleten melden</button><button class="btn-secondary" type="button" id="bulk-clear">Auswahl aufheben</button></div>
+                            <div class="form-actions"><button class="btn" type="submit">Ausgewählte Athleten melden</button><button class="btn-secondary" type="button" id="bulk-select-all">Alle auswählen</button><button class="btn-secondary" type="button" id="bulk-clear">Auswahl aufheben</button></div>
                         </form>
+                        <div id="wildcard-panel" class="start-guide" hidden>
+                            <h4>Mädzn-Wildcards vergeben</h4>
+                            <p>Zusätzlich zu den Team-Nominierungen sind zwei Wildcards möglich. Diese Springer starten nur in den Einzelwettbewerben der Tour.</p>
+                            <p id="wildcard-count"></p>
+                            <form id="wildcard-form" class="form-actions">
+                                <label for="wildcard-athlete">Noch nicht nominierter Springer</label>
+                                <select id="wildcard-athlete" required></select>
+                                <button class="btn-small" type="submit">Wildcard vergeben</button>
+                            </form>
+                        </div>
                     </div>
                     <details id="editor" class="editor editor-disclosure" hidden>
                         <summary id="form-title">Eintrag anlegen</summary>
@@ -234,10 +245,10 @@
     </div>
     <script src="js/supabase-config.js?v=2" defer></script>
     <script src="js/auth.js?v=2" defer></script>
-    <script src="js/scoring.js?v=6" defer></script>
-    <script src="js/workflow.js?v=1" defer></script>
+    <script src="js/scoring.js?v=7" defer></script>
+    <script src="js/workflow.js?v=2" defer></script>
     <script src="js/verwaltung.js?v=5" defer></script>
     <script src="js/live.js?v=6" defer></script>
-    <script src="js/nominations.js?v=5" defer></script>
+    <script src="js/nominations.js?v=6" defer></script>
 </body>
 </html>

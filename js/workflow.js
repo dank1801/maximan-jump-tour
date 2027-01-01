@@ -11,8 +11,8 @@
         return {
             qualification: !team && (knockout || config.qualification !== false),
             rounds: knockout ? 2 : config.rounds ?? (type === "Super-Team" ? 3 : 2),
-            seeded: knockout ? 0 : config.seeded ?? 10,
-            qualifiers: knockout ? 20 : config.qualifiers ?? 30,
+            seeded: knockout ? 0 : config.seeded ?? 0,
+            qualifiers: knockout ? 20 : config.qualifiers ?? 40,
             finalists: knockout ? 10 : config.finalists ?? (team ? 0 : 25),
             qualificationMax: knockout ? 30 : config.qualificationMax ?? 60
         };
